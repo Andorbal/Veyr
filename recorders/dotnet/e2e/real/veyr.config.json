@@ -1,0 +1,12 @@
+{
+  "processes": {
+    "api": {
+      "run": "DOTNET_STARTUP_HOOKS=$PWD/../../src/Veyr.StartupHook/bin/Release/net8.0/Veyr.StartupHook.dll Shop__DbPath=$PWD/../real-$$.db dotnet Shop.Api.dll --urls http://127.0.0.1:4320",
+      "cwd": "../../out/woven",
+      "ready": "http://127.0.0.1:4320/nothing-here"
+    }
+  },
+  "steps": { "run": "node scenarios.mjs" },
+  "sources": { "include": ["recorders/dotnet/fixtures/**/*.cs"], "exclude": ["**/bin/**", "**/obj/**"] },
+  "out": "../../out/real"
+}

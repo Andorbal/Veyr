@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Build everything, weave a copy of the fixture, and run the end-to-end check.
+#   recorders/dotnet/e2e/run.sh            build + weave + e2e
+#   recorders/dotnet/e2e/run.sh --bench    the same, then the overhead measurement
+#   recorders/dotnet/e2e/run.sh --ilverify the same, then ILVerify on every woven assembly (installs the
+#                                          dotnet-ilverify tool into recorders/dotnet/.tools on first use)
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/.." && pwd)"
+cd "$root"
+
+# Everything this script prints is also kept in out/run.log.
+rm -rf out
+mkdir -p out
+exec > >(tee out/run.log) 2>&1
+
+echo "== build"
+dotnet build src/Veyr.Recorder -c Release -v q --nologo | tail -3
+dotnet build src/Veyr.StartupHook -c Release -v q --nologo | tail -3
+dotnet build src/Veyr.Weaver -c Release -v q --nologo | tail -3
+dotnet build fixtures/Shop.Api -c Debug -v q --nologo | tail -3
+dotnet build fixtures/Shop.Api -c Release -v q --nologo | tail -3
+dotnet build fixtures/Edge -c Debug -v q --nologo | tail -3
+dotnet build fixtures/Edge -c Release -v q --nologo | tail -3
+
+weave() { dotnet src/Veyr.Weaver/bin/Release/net10.0/Veyr.Weaver.dll "$@"; }
+
+echo "== weave"
+# The e2e runs the Debug build: that is what a test run records.
+cp -R fixtures/Shop.Api/bin/Debug/net10.0 out/unwoven
+cp -R fixtures/Shop.Api/bin/Debug/net10.0 out/woven
+weave out/woven/Shop.Pricing.dll
+weave out/woven/Shop.Api.dll
+# The benchmark runs the Release build, so the cost is not hidden behind unoptimized code.
+cp -R fixtures/Shop.Api/bin/Release/net10.0 out/unwoven-release
+cp -R fixtures/Shop.Api/bin/Release/net10.0 out/woven-release
+weave out/woven-release/Shop.Pricing.dll
+weave out/woven-release/Shop.Api.dll
+for configuration in Debug Release; do
+  cp -R "fixtures/Edge/bin/$configuration/net10.0" "out/edge-$configuration"
+  cp -R "fixtures/Edge/bin/$configuration/net10.0" "out/edge-$configuration-woven"
+  weave "out/edge-$configuration-woven/Edge.dll"
+done
+
+echo "== weaver housekeeping"
+weave out/woven/Shop.Api.dll                       # a second weave must be refused, not applied twice
+cp -R out/woven out/restored
+weave out/restored/Shop.Api.dll --restore
+weave out/restored/Shop.Pricing.dll --restore
+diff -r out/restored out/unwoven && echo "PASS  --restore on both assemblies gives back the original folder, byte for byte (dll, pdb, deps.json; no backups, no Veyr.Recorder.dll)"
+cp -R out/unwoven out/no-pdb
+rm out/no-pdb/Shop.Api.pdb
+if weave out/no-pdb/Shop.Api.dll 2> out/no-pdb.txt; then echo "FAIL  an assembly without a pdb was woven"; exit 1; fi
+cmp out/no-pdb/Shop.Api.dll out/unwoven/Shop.Api.dll && echo "PASS  an assembly without a pdb is refused with exit 1 and left untouched: $(cat out/no-pdb.txt)"
+cp -R out/unwoven out/out-mode-source
+weave out/out-mode-source/Shop.Api.dll --out out/out-mode > /dev/null
+cmp out/out-mode-source/Shop.Api.dll out/unwoven/Shop.Api.dll && test -f out/out-mode/Shop.Api.dll && test -f out/out-mode/Shop.Api.pdb \
+  && test -f out/out-mode/Shop.Api.deps.json && test -f out/out-mode/Veyr.Recorder.dll && ! test -f out/out-mode-source/Shop.Api.dll.veyr-orig \
+  && echo "PASS  --out writes dll, pdb, deps.json and Veyr.Recorder.dll to the directory and leaves the source untouched"
+
+echo "== edge cases: the same output woven and unwoven"
+for configuration in Debug Release; do
+  dotnet "out/edge-$configuration/Edge.dll" > "out/edge-$configuration.txt" 2>&1
+  dotnet "out/edge-$configuration-woven/Edge.dll" > "out/edge-$configuration-woven.txt" 2>&1
+  if cmp -s "out/edge-$configuration.txt" "out/edge-$configuration-woven.txt"; then
+    echo "PASS  Edge ($configuration): $(wc -l < "out/edge-$configuration.txt" | tr -d ' ') lines of output identical"
+  else
+    echo "FAIL  Edge ($configuration): output differs"; diff "out/edge-$configuration.txt" "out/edge-$configuration-woven.txt" | head -20; exit 1
+  fi
+done
+
+echo "== edge cases: recorded"
+node e2e/edge.mjs
+
+echo "== e2e"
+node e2e/e2e.mjs
+
+for flag in "$@"; do
+  case "$flag" in
+    --bench)
+      echo "== bench"
+      node e2e/bench.mjs
+      ;;
+    --ilverify)
+      echo "== ilverify"
+      e2e/ilverify.sh
+      ;;
+  esac
+done
