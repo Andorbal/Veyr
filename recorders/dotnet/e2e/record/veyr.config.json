@@ -7,6 +7,6 @@
     }
   },
   "steps": { "run": "node ../real/scenarios.mjs", "env": { "SHOP_URL": "http://127.0.0.1:4321" } },
-  "sources": { "include": ["recorders/dotnet/fixtures/**/*.cs"] },
+  "sources": { "include": ["recorders/dotnet/fixtures/**/*.{cs,js}"] },
   "out": "../../out/record"
 }

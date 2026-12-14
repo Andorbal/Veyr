@@ -152,7 +152,8 @@ export class Recorder {
     await this.closeBurst();
     this.inScenario = false;
     this.exploring = false;
-    await this.provider.endScenario('explored');
+    // No status: nothing was being tested, so there is nothing to pass or fail.
+    await this.provider.endScenario();
     this.page = null;
   }
 

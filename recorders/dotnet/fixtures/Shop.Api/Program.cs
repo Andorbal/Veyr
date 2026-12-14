@@ -14,6 +14,10 @@ builder.Services.AddScoped<OrderService>();
 var app = builder.Build();
 await Seed.ResetAsync(app.Services);
 
+// A small page (wwwroot) so that a browser can drive the shop.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.MapGet("/products", async (CatalogService catalog) => Results.Ok(await catalog.ListAsync()));
 
 app.MapPost("/orders", async (PlaceOrderRequest request, OrderService orders) =>

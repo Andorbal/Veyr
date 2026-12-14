@@ -161,6 +161,8 @@ lines ran, then puts the originals back, also when you stop the run with Ctrl-C.
   back over the woven ones.
 - Build the recorder itself once: `dotnet build -c Release recorders/dotnet/src/Veyr.Weaver` and
   `dotnet build -c Release recorders/dotnet/src/Veyr.StartupHook` (needs the .NET 10 SDK).
+- Scripts under `wwwroot` are recorded as well, so a click reads straight through: the page's own
+  JavaScript, the request, the C# methods, the SQL.
 - Not done yet: test projects as the source of steps (xUnit, NUnit, MSTest, Reqnroll), .NET
   Framework, and anything but a small fixture. Steps come from Playwright, `veyr explore`, or the SDK.
 

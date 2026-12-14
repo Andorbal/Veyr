@@ -6,9 +6,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', 'test-results', 'playwright-report']);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  'coverage',
+  'test-results',
+  'playwright-report',
+  'bin',
+  'obj',
+]);
+/** Folders that are served as they are, whatever is in them: ASP.NET's wwwroot, and the usual others. */
+const SERVED_DIRS = new Set(['wwwroot', 'public', 'static']);
 
-/** Directories a dev server might be serving from: any with an index.html or a bundler config. */
+/**
+ * Directories a server might be serving from: any with an index.html or a
+ * bundler config, and any with a name that says so.
+ */
 function findWebRoots(root: string): string[] {
   const roots = new Set<string>([process.cwd(), root]);
   const walk = (dir: string, depth: number): void => {
@@ -19,11 +33,12 @@ function findWebRoots(root: string): string[] {
       return;
     }
     if (
+      SERVED_DIRS.has(path.basename(dir)) ||
       entries.some((e) => e.isFile() && /^(index\.html|vite\.config\.\w+|webpack\.config\.\w+)$/.test(e.name))
     ) {
       roots.add(dir);
     }
-    if (depth >= 4) return;
+    if (depth >= 6) return;
     for (const entry of entries) {
       if (entry.isDirectory() && !entry.name.startsWith('.') && !SKIP_DIRS.has(entry.name)) {
         walk(path.join(dir, entry.name), depth + 1);

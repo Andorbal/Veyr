@@ -78,6 +78,9 @@ node e2e/e2e.mjs
 echo "== veyr record (weave in place, record, restore)"
 node e2e/record.mjs
 
+echo "== a browser driving the shop"
+node e2e/browser.mjs
+
 for flag in "$@"; do
   case "$flag" in
     --bench)

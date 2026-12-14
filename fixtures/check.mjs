@@ -121,6 +121,7 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
   const { meta, files, scenarios } = read('.veyr-check');
   assert.deepEqual(meta.problems, []);
   assert.equal(scenarios.length, 1);
+  assert.ok(!scenarios[0].status, 'a session that was explored neither passed nor failed');
   // A field reports its change when the person leaves it, so typing and the
   // click that follows are one burst, and one step.
   assert.deepEqual(
