@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { buildSite, type BuildSummary } from './build/build.js';
 import { startCollector, type Observer } from './collector/collector.js';
 import { loadConfig, sourceFilter, type ProcessConfig } from './config.js';
+import { findTools, hookEnv, restore, weave } from './dotnet.js';
 import { postgresRows } from './observers/postgres-rows.js';
 
 export interface RecordOptions {
@@ -101,6 +102,9 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     else throw new Error(`Unknown observer "${observer.use}". Built in: postgres-rows.`);
   }
 
+  // .NET: checked before anything is started, so a missing build stops the run early.
+  const dotnet = config.dotnet ? findTools(config.dotnet.tools, configDir) : null;
+
   const collector = await startCollector({ dir: recording, root, observers });
   const register = pathToFileURL(path.join(here, 'node', 'register.js')).href;
   const env: NodeJS.ProcessEnv = {
@@ -110,11 +114,31 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     VEYR_SOURCES: JSON.stringify(sources),
     VEYR_PLAYWRIGHT: pathToFileURL(path.join(here, 'playwright', 'shim.js')).href,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${register}`].filter(Boolean).join(' '),
+    ...(dotnet ? hookEnv(dotnet, process.env.DOTNET_STARTUP_HOOKS) : {}),
   };
 
   const started: ChildProcess[] = [];
+  let woven: string[] = [];
+  // Ctrl-C must not leave an application running, or its assemblies rewritten.
+  const tidy = (): void => {
+    for (const child of started) {
+      try {
+        if (child.pid !== undefined && child.exitCode === null) process.kill(-child.pid, 'SIGTERM');
+      } catch {
+        /* already gone */
+      }
+    }
+    if (dotnet) restore(dotnet, woven);
+    woven = [];
+  };
+  const interrupted = (): never => process.exit(130);
+  process.once('exit', tidy);
+  process.once('SIGINT', interrupted);
+  process.once('SIGTERM', interrupted);
+
   let exitCode: number;
   try {
+    if (dotnet && config.dotnet) woven = weave(dotnet, config.dotnet.weave, configDir, log);
     for (const [name, spec] of Object.entries<ProcessConfig>(config.processes ?? {})) {
       log(`veyr: starting ${name}: ${spec.run}`);
       const child = spawn(spec.run, {
@@ -170,6 +194,10 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   } finally {
     const meta = await collector.stop().catch(() => null);
     await Promise.all(started.map(stop));
+    tidy();
+    process.off('exit', tidy);
+    process.off('SIGINT', interrupted);
+    process.off('SIGTERM', interrupted);
     if (meta && !meta.scenarios.length) {
       log('veyr: no scenario was reported. Is a step source set up? See docs/providers.md.');
     }

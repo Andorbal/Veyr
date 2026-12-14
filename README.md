@@ -15,10 +15,10 @@ The page it builds is a folder of static files. It opens from disk, needs no ser
 nothing from the network.
 
 > **Status: early.** TypeScript and JavaScript on Node work today, with Playwright tests,
-> playwright-bdd features, or a session you click through as the source of steps. A .NET recorder
-> exists as a working spike on modern .NET ([docs/dotnet-spike.md](docs/dotnet-spike.md)); it is not
-> wired into `veyr record` yet and is untested on .NET Framework. Nothing is published to npm yet;
-> run it from this repository.
+> playwright-bdd features, or a session you click through as the source of steps. Modern .NET
+> (ASP.NET Core) records too, from a `dotnet` section in the config; it began as a spike
+> ([docs/dotnet-spike.md](docs/dotnet-spike.md)), has been run only on a small fixture, and is
+> untested on .NET Framework. Nothing is published to npm yet; run it from this repository.
 
 ## Try it
 
@@ -100,6 +100,7 @@ Everything is optional. `veyr.config.json`, next to where you run the command:
 | `processes` | Apps to start before the scenarios and stop after. Leave out when your test runner starts them.                                   |
 | `providers` | Your own providers, started and stopped the same way. See [docs/providers.md](docs/providers.md).                                 |
 | `steps`     | The command that runs the scenarios. `-- <command>` on the command line overrides it.                                             |
+| `dotnet`    | .NET assemblies to record. See [.NET](#net) below.                                                                                |
 | `observers` | Built-in observers. `postgres-rows` compares every table before and after each step; use it on a test database only.              |
 | `sources`   | Which files count as your application code. The defaults cover `src/`, `app/` and `lib/`, and leave out tests and `node_modules`. |
 | `mask`      | Field names whose values are hidden in the page, on top of the built-in list (passwords, tokens, and the like).                   |
@@ -132,6 +133,36 @@ gets its step closed two seconds after the last thing you did, once no request i
 "Save"`, `fill "Quantity" with "2", then click "Buy"`. A field reports its change when you leave it,
 so typing usually joins the click that follows. Values typed into password-like fields are not
 shown.
+
+## .NET
+
+```json
+{
+  "dotnet": { "weave": ["src/Shop.Api/bin/Debug/net8.0/Shop.*.dll"] },
+  "processes": {
+    "api": {
+      "run": "dotnet run --no-build --project src/Shop.Api -- --urls http://127.0.0.1:5080",
+      "ready": "http://127.0.0.1:5080/health"
+    }
+  },
+  "steps": { "run": "npx playwright test --workers 1" },
+  "sources": { "include": ["src/**/*.cs"] }
+}
+```
+
+`weave` names the built assemblies of your own code (not your dependencies). For the length of the
+recording Veyr rewrites them where they stand so that each method reports who called it and which
+lines ran, then puts the originals back, also when you stop the run with Ctrl-C. Requests and SQL
+(ASP.NET Core, EF Core, `SqlClient`) come from a startup hook and need no rewriting.
+
+- Build first (`dotnet build`), with the `.pdb` files beside the assemblies: that is where file names
+  and line numbers come from. A Debug build gives the most faithful lines.
+- Start the app with `--no-build`. A build during the recording would copy the unwoven assemblies
+  back over the woven ones.
+- Build the recorder itself once: `dotnet build -c Release recorders/dotnet/src/Veyr.Weaver` and
+  `dotnet build -c Release recorders/dotnet/src/Veyr.StartupHook` (needs the .NET 10 SDK).
+- Not done yet: test projects as the source of steps (xUnit, NUnit, MSTest, Reqnroll), .NET
+  Framework, and anything but a small fixture. Steps come from Playwright, `veyr explore`, or the SDK.
 
 ## When your app does something Veyr cannot see
 

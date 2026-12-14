@@ -97,6 +97,25 @@ export function suggest(cwd: string): Suggestion {
         '    "observers": [{ "use": "postgres-rows", "connection": "env:DATABASE_URL" }]'
     );
   }
+  const dotnet = [cwd, ...['src', 'apps', 'services'].map((dir) => path.join(cwd, dir))].some((dir) => {
+    try {
+      return fs
+        .readdirSync(dir, { recursive: true })
+        .some(
+          (name) =>
+            /\.(csproj|sln|slnx)$/.test(String(name)) &&
+            !/(^|[\\/])(bin|obj|node_modules)[\\/]/.test(String(name))
+        );
+    } catch {
+      return false;
+    }
+  });
+  if (dotnet) {
+    notes.push(
+      'Found a .NET project. To record it, build it and name its assemblies (README, ".NET"):\n' +
+        '    "dotnet": { "weave": ["src/YourApp/bin/Debug/net8.0/YourApp*.dll"] }'
+    );
+  }
   return { config, notes };
 }
 

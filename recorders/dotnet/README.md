@@ -1,7 +1,10 @@
-# .NET recorder (spike)
+# .NET recorder
 
-A feasibility spike, not a product. The findings, what is verified and what is not, are in
-[`docs/dotnet-spike.md`](../../docs/dotnet-spike.md).
+Began as a feasibility spike; the findings, what is verified and what is not, are in
+[`docs/dotnet-spike.md`](../../docs/dotnet-spike.md). `veyr record` now drives it from a `dotnet`
+section in the config (see the main README): it weaves the assemblies where they stand, sets the
+startup hook, and restores the originals afterwards. It has been run on the fixtures here and
+nothing larger.
 
 | Path | What it is |
 |---|---|
@@ -18,10 +21,13 @@ recorders/dotnet/e2e/run.sh --ilverify --bench   # plus ILVerify and the overhea
 
 Needs the .NET 10 SDK, Node 22 or later, and `packages/sdk` built. Output goes to `out/` (git-ignored).
 
-To record the woven shop with the real collector and see the page:
+To record the shop and see the page:
 
 ```bash
-recorders/dotnet/e2e/run.sh
-cd recorders/dotnet/e2e/real && node ../../../../packages/veyr/dist/cli.js record
+recorders/dotnet/e2e/run.sh                       # builds everything
+cd recorders/dotnet/e2e/record && node ../../../../packages/veyr/dist/cli.js record
 ```
+
+`e2e/record/veyr.config.json` is the config a project would write. `e2e/real/` records a copy that
+was woven beforehand, with no `dotnet` section.
 

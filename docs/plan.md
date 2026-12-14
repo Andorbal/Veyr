@@ -19,7 +19,7 @@ says where the build stands, and the rest is kept as the reasoning.
 | 3 Node, browser, Playwright | Done for Playwright tests and playwright-bdd. A private application's playwright-bdd suite records with a config kept outside its repo and no change to it. "Three unlike pull requests and one other repo" has not been done |
 | 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold |
 | 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
-| 6 .NET, modern | Not started beyond the spike: no `Veyr.Sdk`, no xUnit / Reqnroll step sources, `veyr record` does not weave |
+| 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). No `Veyr.Sdk`, no xUnit / Reqnroll step sources, no SQL Server row observer, and no real application yet |
 | 7 .NET Framework | Not started, and untested: it needs a Windows machine |
 | 8 For other people | Not started. Nothing is published |
 

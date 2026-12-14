@@ -1,6 +1,7 @@
 /** veyr.config.json: what to start, what runs the scenarios, what to record. */
 import fs from 'node:fs';
 import path from 'node:path';
+import type { DotnetConfig } from './dotnet.js';
 import { DEFAULT_SOURCES, type SourceFilter } from './glob.js';
 
 export interface ProcessConfig {
@@ -30,6 +31,8 @@ export interface VeyrConfig {
    * scenarios, stopped after. See docs/providers.md.
    */
   providers?: Record<string, Omit<ProcessConfig, 'ready'>>;
+  /** .NET code to record: the built assemblies are rewritten for the run and put back after. */
+  dotnet?: DotnetConfig;
   /** What runs the scenarios. */
   steps?: { run: string; cwd?: string; env?: Record<string, string> };
   /** Which files are application code. Globs, relative to the repository root. */

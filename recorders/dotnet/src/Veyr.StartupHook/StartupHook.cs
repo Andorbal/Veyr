@@ -20,6 +20,11 @@ internal static class StartupHook
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VEYR_COLLECTOR"))) return;
         try
         {
+            // The variable reaches every .NET process below `veyr record`, the SDK's own included
+            // (`dotnet run`, `dotnet test`, the build). Those are tools, not the application.
+            string entry = Assembly.GetEntryAssembly()?.GetName().Name ?? "";
+            if (entry == "dotnet" || entry == "MSBuild" || entry == "VBCSCompiler" || entry == "vstest.console") return;
+
             // An app that was woven has Veyr.Recorder in its deps.json. One that was not (only requests
             // and SQL wanted) finds the copy that sits beside this hook.
             string beside = Path.Combine(Path.GetDirectoryName(typeof(StartupHook).Assembly.Location) ?? ".", "Veyr.Recorder.dll");

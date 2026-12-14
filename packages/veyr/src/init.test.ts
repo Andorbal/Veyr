@@ -37,6 +37,15 @@ describe('suggest', () => {
     expect(notes.join('\n')).toContain('postgres-rows');
   });
 
+  it('points a .NET project at the dotnet section', () => {
+    const dir = project('dotnet', {
+      'src/Shop.Api/Shop.Api.csproj': '<Project />',
+      'src/Shop.Api/obj/Debug/generated.csproj': '',
+    });
+    expect(suggest(dir).notes.join('\n')).toContain('"dotnet": { "weave"');
+    expect(suggest(project('no-dotnet', { 'src/a.ts': '' })).notes.join('\n')).not.toContain('dotnet');
+  });
+
   it('says what to do when there are no Playwright tests', () => {
     const dir = project('none', { 'package.json': '{}' });
     const { config, notes } = suggest(dir);

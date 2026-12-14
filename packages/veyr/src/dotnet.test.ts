@@ -1,0 +1,59 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { expand, findTools, hookEnv } from './dotnet.js';
+
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-dotnet-')));
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+for (const file of [
+  'src/Shop.Api/bin/Debug/net8.0/Shop.Api.dll',
+  'src/Shop.Api/bin/Debug/net8.0/Shop.Pricing.dll',
+  'src/Shop.Api/bin/Debug/net8.0/Shop.Api.pdb',
+  'src/Shop.Api/bin/Debug/net8.0/Newtonsoft.Json.dll',
+  'src/Shop.Worker/bin/Debug/net8.0/Shop.Worker.dll',
+]) {
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), '');
+}
+const names = (files: string[]): string[] => files.map((file) => path.relative(root, file));
+
+describe('expand', () => {
+  it('matches within one folder', () => {
+    expect(names(expand('src/Shop.Api/bin/Debug/net8.0/Shop.*.dll', root))).toEqual([
+      'src/Shop.Api/bin/Debug/net8.0/Shop.Api.dll',
+      'src/Shop.Api/bin/Debug/net8.0/Shop.Pricing.dll',
+    ]);
+  });
+
+  it('matches folders too, and any depth with **', () => {
+    expect(names(expand('src/*/bin/Debug/*/Shop.Worker.dll', root))).toEqual([
+      'src/Shop.Worker/bin/Debug/net8.0/Shop.Worker.dll',
+    ]);
+    expect(names(expand('src/**/Shop.{Api,Worker}.dll', root))).toEqual([
+      'src/Shop.Api/bin/Debug/net8.0/Shop.Api.dll',
+      'src/Shop.Worker/bin/Debug/net8.0/Shop.Worker.dll',
+    ]);
+  });
+
+  it('names nothing when nothing is there', () => {
+    expect(expand('src/Nowhere/bin/**/*.dll', root)).toEqual([]);
+  });
+});
+
+describe('findTools', () => {
+  it('says how to build the recorder when it is not built', () => {
+    expect(() => findTools('no-such-folder', root)).toThrow(/dotnet build -c Release/);
+  });
+});
+
+describe('hookEnv', () => {
+  it('keeps a startup hook the project already uses', () => {
+    const tools = { weaver: '/t/Veyr.Weaver.dll', hook: '/t/Veyr.StartupHook.dll' };
+    expect(hookEnv(tools, undefined).DOTNET_STARTUP_HOOKS).toBe('/t/Veyr.StartupHook.dll');
+    expect(hookEnv(tools, '/own/Hook.dll').DOTNET_STARTUP_HOOKS).toBe(
+      ['/own/Hook.dll', '/t/Veyr.StartupHook.dll'].join(path.delimiter)
+    );
+  });
+});

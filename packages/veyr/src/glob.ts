@@ -44,6 +44,8 @@ export const DEFAULT_SOURCES: SourceFilter = {
     '**/*.{test,spec,stories,d}.*',
     '**/*.test-*.*',
     '**/{test,tests,__tests__,e2e,dist,build,coverage}/**',
+    // What a .NET build writes, generated source included.
+    '**/{bin,obj}/**',
   ],
 };
 

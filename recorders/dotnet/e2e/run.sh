@@ -75,6 +75,9 @@ node e2e/edge.mjs
 echo "== e2e"
 node e2e/e2e.mjs
 
+echo "== veyr record (weave in place, record, restore)"
+node e2e/record.mjs
+
 for flag in "$@"; do
   case "$flag" in
     --bench)

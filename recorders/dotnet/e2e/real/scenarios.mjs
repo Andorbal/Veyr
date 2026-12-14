@@ -3,7 +3,7 @@
 // Run ../run.sh first: it builds and weaves the app into ../../out/woven.
 import { connect } from '../../../../packages/sdk/dist/index.js';
 
-const base = 'http://127.0.0.1:4320';
+const base = process.env.SHOP_URL ?? 'http://127.0.0.1:4320';
 const veyr = connect({ provider: 'http-scenarios', kind: 'runner' });
 await veyr.ready;
 
