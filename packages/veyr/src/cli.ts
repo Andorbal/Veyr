@@ -4,6 +4,7 @@ import path from 'node:path';
 import { validateEvent } from '@veyr/sdk';
 import { buildSite } from './build/build.js';
 import { loadConfig, sourceFilter } from './config.js';
+import { checkProvider } from './provider-check.js';
 import { record, repoRoot } from './record.js';
 
 const HELP = `veyr: record an application while its scenarios run, and see what the code did.
@@ -22,6 +23,13 @@ const HELP = `veyr: record an application while its scenarios run, and see what 
 
   veyr validate <file.jsonl | recording dir>
       Check events against the recording format and explain each problem.
+
+  veyr provider check [--steps <n>] [--during <command>] -- <command>
+      Start your own provider with <command>, give it a short session, and
+      report what arrived and what was wrong with it. A provider that reports
+      no scenarios is given <n> steps (default 2) to answer; --during runs a
+      command inside each of them so there is something to see.
+      See docs/providers.md.
 `;
 
 interface Args {
@@ -123,6 +131,21 @@ async function main(): Promise<number> {
     console.log(page);
     console.log('It contains source code and recorded data from this run: read it before you share it.');
     return 0;
+  }
+  if (command === 'provider' && args.positional[0] === 'check') {
+    if (!args.rest.length) {
+      console.error('veyr provider check -- <command that starts your provider>');
+      return 1;
+    }
+    const result = await checkProvider({
+      cwd,
+      root: repoRoot(cwd),
+      command: args.rest.join(' '),
+      steps: args.flags.has('steps') ? Number(args.flags.get('steps')) : undefined,
+      during: args.flags.get('during'),
+    });
+    for (const line of result.lines) console.log(line);
+    return result.ok ? 0 : 1;
   }
   if (command === 'validate') {
     const target = args.positional[0];

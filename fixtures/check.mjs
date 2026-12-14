@@ -45,7 +45,12 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
   const { n, s } = order.trace;
   const save = n.findIndex((node) => node[0] === 0 && s[node[6]] === 'saveStock');
   assert.equal(s[n[n[save][2]][6]], 'reserve');
-  assert.equal(order.effects.length, 2, 'two custom effects from store.ts');
+  // Two effects the app reports itself, and one only the project's own provider can see.
+  assert.deepEqual(
+    order.effects.map((e) => e.kind),
+    ['store-write', 'store-write', 'email']
+  );
+  assert.match(order.effects[2].show.value, /Order 1 confirmed/);
   assert.equal(order.calls[0].status, 201);
   const refused = scenarios[1].steps.find((step) => step.calls.some((c) => c.status === 409));
   assert.ok(refused, 'the refused order is recorded with its 409');

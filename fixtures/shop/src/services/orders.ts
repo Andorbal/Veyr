@@ -1,5 +1,6 @@
 import { insertOrder, listOrders, type Order } from '../store.ts';
 import { reserve } from './inventory.ts';
+import { sendConfirmation } from './mailer.ts';
 
 export interface OrderRequest {
   productId: string;
@@ -19,7 +20,9 @@ export async function placeOrder(request: OrderRequest): Promise<Order> {
   }
   const price = await reserve(request.productId, request.quantity);
   const total = bulkDiscount(price, request.quantity);
-  return insertOrder({ productId: request.productId, quantity: request.quantity, total });
+  const order = insertOrder({ productId: request.productId, quantity: request.quantity, total });
+  sendConfirmation(order);
+  return order;
 }
 
 export function orderHistory(): Order[] {

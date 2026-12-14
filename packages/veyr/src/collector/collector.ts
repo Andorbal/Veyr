@@ -73,10 +73,26 @@ export interface Filed {
   e: ProviderEvent;
 }
 
+/** How one provider behaved, for `veyr provider check`. */
+export interface ProviderStats {
+  provider: string;
+  process: string;
+  kind: NonNullable<Hello['kind']>;
+  /** Marks it was sent, and how many it answered in time. */
+  marksAsked: number;
+  marksAnswered: number;
+  slowestMarkMs: number;
+  /** Events accepted from it, and events refused because they did not fit the format. */
+  accepted: number;
+  refused: number;
+}
+
 export interface Collector {
   /** What to put in `VEYR_COLLECTOR`. */
   address: string;
   dir: string;
+  /** Who has connected so far and what they have done. */
+  stats(): { providers: ProviderStats[]; scenarios: number };
   stop(): Promise<RecordingMeta>;
 }
 
@@ -112,6 +128,9 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
   let stepOpen = false;
   let markSeq = 0;
   let queue: Promise<void> = Promise.resolve();
+  const stats: Omit<ProviderStats, 'provider' | 'process' | 'kind'>[] = [];
+  const statsOf = (index: number): Omit<ProviderStats, 'provider' | 'process' | 'kind'> =>
+    (stats[index] ??= { marksAsked: 0, marksAnswered: 0, slowestMarkMs: 0, accepted: 0, refused: 0 });
 
   const problem = (text: string): void => {
     if (meta.problems.length < MAX_PROBLEMS) meta.problems.push(text);
@@ -140,11 +159,19 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
             );
             resolve();
           }, markTimeoutMs);
+          const alive = Boolean(connection.socket && !connection.socket.destroyed);
+          const asked = Date.now();
+          if (alive) statsOf(connection.index).marksAsked++;
           connection.marked.set(seq, () => {
             clearTimeout(timer);
+            if (alive && connection.socket) {
+              const own = statsOf(connection.index);
+              own.marksAnswered++;
+              own.slowestMarkMs = Math.max(own.slowestMarkMs, Date.now() - asked);
+            }
             resolve();
           });
-          if (!connection.socket || connection.socket.destroyed) connection.marked.get(seq)?.();
+          if (!alive) connection.marked.get(seq)?.();
           else tell(connection, { type: 'mark', step: seq });
         })
       );
@@ -267,8 +294,10 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
         if (problems.length) {
           const who = meta.providers[connection.index]?.provider ?? 'a provider';
           for (const text of problems) problem(`${who}: ${text}`);
+          if (connection.index >= 0) statsOf(connection.index).refused++;
           continue;
         }
+        if (connection.index >= 0) statsOf(connection.index).accepted++;
         onEvent(connection, event as ProviderEvent);
       }
     });
@@ -299,6 +328,10 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
   return {
     address: `tcp://127.0.0.1:${port}?token=${token}`,
     dir,
+    stats: () => ({
+      providers: meta.providers.map((who, index) => ({ ...who, ...statsOf(index) })),
+      scenarios: meta.scenarios.length,
+    }),
     async stop() {
       await queue;
       // Give providers that are still alive one last chance to hand over.

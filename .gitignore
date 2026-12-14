@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .veyr*/
+.outbox/
 *.tsbuildinfo
 test-results/
 playwright-report/

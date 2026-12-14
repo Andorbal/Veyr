@@ -124,6 +124,29 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
         throw new Error(`${name} did not answer at ${spec.ready} within 60 seconds`);
       }
     }
+    for (const [name, spec] of Object.entries(config.providers ?? {})) {
+      log(`veyr: starting provider ${name}: ${spec.run}`);
+      const before = collector.stats().providers.length;
+      const child = spawn(spec.run, {
+        cwd: path.resolve(configDir, spec.cwd ?? '.'),
+        // A provider is not application code: it is not recorded itself.
+        env: { ...env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '', ...spec.env },
+        shell: true,
+        detached: true,
+        stdio: ['ignore', 'inherit', 'inherit'],
+      });
+      started.push(child);
+      const deadline = Date.now() + 10_000;
+      while (collector.stats().providers.length === before && Date.now() < deadline) {
+        if (child.exitCode !== null) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (collector.stats().providers.length === before) {
+        throw new Error(
+          `provider ${name} did not connect within 10 seconds. Try: veyr provider check -- ${spec.run}`
+        );
+      }
+    }
     log(`veyr: recording: ${command}`);
     exitCode = await new Promise<number>((resolve) => {
       const child = spawn(command, {

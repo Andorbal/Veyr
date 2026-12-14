@@ -33,6 +33,12 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.3(@types/node@24.19.5))
 
+  examples/custom-provider:
+    dependencies:
+      '@veyr/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+
   fixtures/shop:
     dependencies:
       '@veyr/sdk':

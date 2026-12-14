@@ -24,6 +24,12 @@ export interface ObserverConfig {
 export interface VeyrConfig {
   /** Processes Veyr starts before the scenarios and stops after. Optional when the test runner starts the app. */
   processes?: Record<string, ProcessConfig>;
+  /**
+   * A project's own providers: processes that connect to the collector and
+   * report what only this project knows how to see. Started before the
+   * scenarios, stopped after. See docs/providers.md.
+   */
+  providers?: Record<string, Omit<ProcessConfig, 'ready'>>;
   /** What runs the scenarios. */
   steps?: { run: string; cwd?: string; env?: Record<string, string> };
   /** Which files are application code. Globs, relative to the repository root. */
