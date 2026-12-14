@@ -147,6 +147,12 @@ so that a project can report those itself:
 The full guide is [docs/providers.md](docs/providers.md); the wire format is
 [docs/format.md](docs/format.md) and [schema/events.schema.json](schema/events.schema.json).
 
+## When a scenario fails
+
+A scenario that fails is still recorded. The step that failed shows the error, and a SQL statement the
+database refused is marked in the sequence with the reason, so the page is often the quickest way
+to see why.
+
 ## Limits
 
 - Only what the recorded scenarios did is shown. A line that never ran here may still be covered by

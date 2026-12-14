@@ -24,7 +24,7 @@ export const FLAG = {
   kept: 4,
   /** Unchanged code a framework ran on the way to changed code. */
   hook: 8,
-  /** An error reply. */
+  /** An error reply, or an effect that went wrong. */
   bad: 32,
   /** Belongs to a request that reaches changed code. */
   relevant: 64,
@@ -75,6 +75,8 @@ interface Node {
   text: string;
   lane: string;
   link: string | null;
+  /** Why an effect went wrong; empty when it did not. */
+  error: string;
   changed: boolean;
   index: number;
 }
@@ -148,6 +150,7 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
     text: '',
     lane: '',
     link: null,
+    error: '',
     changed: false,
     index: -1,
   };
@@ -205,6 +208,7 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
         name: e.title ?? '',
         text: e.text ?? e.title ?? e.kind,
         lane: e.kind,
+        error: e.error ?? '',
       };
     }
     if (node) {
@@ -308,6 +312,12 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
     } else if (n.kind === 'effect') {
       text = n.text.replace(/\s+/g, ' ').slice(0, 600);
       label = n.lane === 'sql' ? sqlLabel(n.text) : n.name || n.lane;
+      if (n.error) {
+        flags |= FLAG.bad;
+        const why = n.error.replace(/\s+/g, ' ');
+        label += ` failed: ${why.length > 90 ? `${why.slice(0, 90)}…` : why}`;
+        text += ` (failed: ${why})`;
+      }
     } else {
       text = label = n.text;
       if (Number(n.text) >= 400) flags |= FLAG.bad;

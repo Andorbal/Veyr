@@ -200,7 +200,8 @@
           ? `<span class="mark wire" title="Other effects">${plural(t.effects, 'effect')}</span>`
           : '');
       const keyword = step.keyword ? `<span class="kw">${esc(step.keyword)}</span> ` : '';
-      html += `<button class="step" data-step="${i}" aria-current="${i === state.step}">${keyword}${esc(step.text)}<span class="marks">${marks}</span></button>`;
+      const failed = step.failed ? '<span class="mark failed">failed</span>' : '';
+      html += `<button class="step${step.failed ? ' failed' : ''}" data-step="${i}" aria-current="${i === state.step}">${keyword}${esc(step.text)}<span class="marks">${failed}${marks}</span></button>`;
     });
     $('steps').innerHTML = html;
     const current = $('steps').querySelector('[aria-current="true"]');
@@ -222,6 +223,9 @@
       `<button class="stagetab" data-stage="sequence" aria-pressed="${state.stage === 'sequence'}">Sequence</button></span>` +
       `<span class="ref">${ref}</span></div>`;
     html += `<p class="sentence">${step.keyword ? `<b>${esc(step.keyword)}</b>` : ''}${esc(step.text)}</p>`;
+    if (step.failed) {
+      html += `<div class="failure" role="note"><b>This step failed.</b>${step.error ? `<pre>${esc(step.error)}</pre>` : ''}</div>`;
+    }
     if (state.stage === 'sequence') {
       html += sequenceHtml(step);
     } else if (step.frames.length) {
@@ -377,6 +381,7 @@
         add({
           t: 'fx',
           sql: S[lane] === 'sql',
+          bad: Boolean(flags & 32),
           from,
           to: `fx:${S[lane]}`,
           label: S[label],
@@ -499,7 +504,7 @@
           ? r.changed
             ? 'new'
             : 'ctx'
-          : r.t === 'reply' && r.bad
+          : (r.t === 'reply' || r.t === 'fx') && r.bad
             ? 'bad'
             : r.t === 'fx'
               ? r.sql

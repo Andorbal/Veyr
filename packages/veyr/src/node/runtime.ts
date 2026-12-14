@@ -184,16 +184,49 @@ export function activate(root: string): void {
       pg.Client.prototype.query = function (this: unknown, ...args: unknown[]): unknown {
         const config = args[0] as string | { text?: string } | undefined;
         const text = typeof config === 'string' ? config : config?.text;
-        if (text) {
+        if (!text) return query.apply(this, args);
+        // Sent when the statement settles, so a refused one can say why. `t` is when it
+        // was sent to the database, which is what orders it among the calls.
+        const parent = (top() ?? als.getStore())?.id;
+        const t = now();
+        let reported = false;
+        const report = (error?: unknown): void => {
+          if (reported) return;
+          reported = true;
+          const message = error instanceof Error ? error.message : error ? String(error) : '';
           connection.send({
             type: 'effect',
             kind: 'sql',
-            parent: (top() ?? als.getStore())?.id,
+            parent,
             text: text.slice(0, 4000),
-            t: now(),
+            ...(message ? { error: message.slice(0, 500) } : {}),
+            t,
           });
+        };
+        const last = args[args.length - 1];
+        if (typeof last === 'function') {
+          const callback = last as (...results: unknown[]) => unknown;
+          args[args.length - 1] = function (this: unknown, ...results: unknown[]): unknown {
+            report(results[0]);
+            return callback.apply(this, results);
+          };
         }
-        return query.apply(this, args);
+        let result: unknown;
+        try {
+          result = query.apply(this, args);
+        } catch (error) {
+          report(error);
+          throw error;
+        }
+        const settles = result as { then?: (ok: () => void, failed: (error: unknown) => void) => unknown };
+        if (typeof last !== 'function' && typeof settles?.then === 'function') {
+          // A side branch: the caller's own promise, and its rejection, are left as they were.
+          settles.then(
+            () => report(),
+            (error) => report(error ?? 'failed')
+          );
+        } else if (typeof last !== 'function') report();
+        return result;
       };
       pg.Client.prototype.__veyr = true;
       break;

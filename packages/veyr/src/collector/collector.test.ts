@@ -64,6 +64,31 @@ describe('collector', () => {
     expect(meta.problems.join('\n')).toContain('queue: call: "file" must be relative');
   });
 
+  it('keeps why a step failed, and still files what ran in it', async () => {
+    const collector = await startCollector({ dir: tempDir(), root: '/repo' });
+    const runner = connect({ provider: 'test', kind: 'runner', collector: collector.address });
+    await runner.ready;
+    const thrown = await runner
+      .scenario('Orders', async () => {
+        await runner.step('open the shop', () => undefined);
+        await runner.step('place an order', () => {
+          runner.effect('sql', { text: 'insert 1' });
+          throw new Error('\u001b[31mexpected 201\u001b[39m, got 500');
+        });
+      })
+      .catch((error: unknown) => error);
+    await runner.close();
+    const meta = await collector.stop();
+
+    expect(thrown).toBeInstanceOf(Error); // the test runner still sees the failure
+    const [open, place] = meta.scenarios[0]?.steps ?? [];
+    expect(open?.status).toBeUndefined();
+    expect(place?.status).toBe('failed');
+    expect(place?.error).toBe('expected 201, got 500');
+    const { filed } = readRecording(collector.dir);
+    expect(filed.find((f) => f.e.type === 'effect')?.k).toBe(1);
+  });
+
   it('carries on when a provider never answers a mark', async () => {
     const collector = await startCollector({ dir: tempDir(), root: '/repo', markTimeoutMs: 100 });
     const runner = connect({ provider: 'test', collector: collector.address });

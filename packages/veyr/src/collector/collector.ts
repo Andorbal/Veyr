@@ -43,6 +43,8 @@ export interface RecordedStep {
   keyword?: string;
   group?: string;
   source?: SourceRef;
+  status?: string;
+  error?: string;
 }
 
 export interface RecordedScenario {
@@ -219,6 +221,9 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
         }) - 1;
       stepOpen = true;
     } else if (event.type === 'step.end') {
+      const ended = stepOpen ? meta.scenarios[scenario]?.steps[step] : undefined;
+      if (ended && event.status) ended.status = event.status;
+      if (ended && event.error) ended.error = event.error;
       if (stepOpen) await gather(null, scenario, step);
       else problem('step.end arrived with no step open');
       stepOpen = false;

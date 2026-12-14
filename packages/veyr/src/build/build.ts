@@ -243,6 +243,9 @@ export function buildSite(options: BuildOptions): BuildSummary {
         group: step.group ?? null,
         source: step.source ?? null,
         pageUrl,
+        // Anything but a plain end is worth a reader's eye; the words come from whatever threw.
+        failed: Boolean(step.status && step.status !== 'passed'),
+        error: step.error ?? null,
         frames,
         calls: exchanges,
         db,

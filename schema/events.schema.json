@@ -20,13 +20,22 @@
           "type": "string"
         },
         "kind": {
-          "enum": ["browser", "server", "runner", "other"]
+          "enum": [
+            "browser",
+            "server",
+            "runner",
+            "other"
+          ]
         },
         "token": {
           "type": "string"
         }
       },
-      "required": ["type", "v", "provider"]
+      "required": [
+        "type",
+        "v",
+        "provider"
+      ]
     },
     {
       "title": "scenario.start",
@@ -45,7 +54,10 @@
           "type": "number"
         }
       },
-      "required": ["type", "title"]
+      "required": [
+        "type",
+        "title"
+      ]
     },
     {
       "title": "scenario.end",
@@ -61,7 +73,9 @@
           "type": "number"
         }
       },
-      "required": ["type"]
+      "required": [
+        "type"
+      ]
     },
     {
       "title": "step.start",
@@ -86,7 +100,10 @@
           "type": "number"
         }
       },
-      "required": ["type", "title"]
+      "required": [
+        "type",
+        "title"
+      ]
     },
     {
       "title": "step.end",
@@ -95,11 +112,19 @@
         "type": {
           "const": "step.end"
         },
+        "status": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
         "t": {
           "type": "number"
         }
       },
-      "required": ["type"]
+      "required": [
+        "type"
+      ]
     },
     {
       "title": "call",
@@ -133,7 +158,14 @@
           "type": "number"
         }
       },
-      "required": ["type", "id", "file", "line", "name", "t"]
+      "required": [
+        "type",
+        "id",
+        "file",
+        "line",
+        "name",
+        "t"
+      ]
     },
     {
       "title": "request.out",
@@ -161,7 +193,13 @@
           "type": "number"
         }
       },
-      "required": ["type", "id", "method", "url", "t"]
+      "required": [
+        "type",
+        "id",
+        "method",
+        "url",
+        "t"
+      ]
     },
     {
       "title": "request.in",
@@ -186,7 +224,13 @@
           "type": "number"
         }
       },
-      "required": ["type", "id", "method", "url", "t"]
+      "required": [
+        "type",
+        "id",
+        "method",
+        "url",
+        "t"
+      ]
     },
     {
       "title": "response",
@@ -205,7 +249,12 @@
           "type": "number"
         }
       },
-      "required": ["type", "request", "status", "t"]
+      "required": [
+        "type",
+        "request",
+        "status",
+        "t"
+      ]
     },
     {
       "title": "effect",
@@ -232,11 +281,18 @@
         "show": {
           "$ref": "#/$defs/show"
         },
+        "error": {
+          "type": "string"
+        },
         "t": {
           "type": "number"
         }
       },
-      "required": ["type", "kind", "t"]
+      "required": [
+        "type",
+        "kind",
+        "t"
+      ]
     },
     {
       "title": "exchange",
@@ -260,7 +316,13 @@
           "type": "number"
         }
       },
-      "required": ["type", "method", "url", "status", "t"]
+      "required": [
+        "type",
+        "method",
+        "url",
+        "status",
+        "t"
+      ]
     },
     {
       "title": "frame",
@@ -282,7 +344,11 @@
           "type": "number"
         }
       },
-      "required": ["type", "file", "t"]
+      "required": [
+        "type",
+        "file",
+        "t"
+      ]
     },
     {
       "title": "lines",
@@ -301,7 +367,11 @@
           }
         }
       },
-      "required": ["type", "file", "ran"]
+      "required": [
+        "type",
+        "file",
+        "ran"
+      ]
     },
     {
       "title": "source",
@@ -320,7 +390,11 @@
           }
         }
       },
-      "required": ["type", "file", "executable"]
+      "required": [
+        "type",
+        "file",
+        "executable"
+      ]
     },
     {
       "title": "rows",
@@ -333,16 +407,30 @@
           "type": "string"
         },
         "op": {
-          "enum": ["insert", "update", "delete"]
+          "enum": [
+            "insert",
+            "update",
+            "delete"
+          ]
         },
         "before": {
-          "type": ["object", "null"]
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "after": {
-          "type": ["object", "null"]
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
-      "required": ["type", "table", "op"]
+      "required": [
+        "type",
+        "table",
+        "op"
+      ]
     },
     {
       "title": "marked",
@@ -355,7 +443,10 @@
           "type": "number"
         }
       },
-      "required": ["type", "step"]
+      "required": [
+        "type",
+        "step"
+      ]
     }
   ],
   "$defs": {
@@ -386,17 +477,28 @@
           "type": "integer"
         }
       },
-      "required": ["file"]
+      "required": [
+        "file"
+      ]
     },
     "show": {
       "type": "object",
       "properties": {
         "as": {
-          "enum": ["text", "json", "table", "image", "diff"]
+          "enum": [
+            "text",
+            "json",
+            "table",
+            "image",
+            "diff"
+          ]
         },
         "value": {}
       },
-      "required": ["as", "value"]
+      "required": [
+        "as",
+        "value"
+      ]
     }
   }
 }

@@ -1188,6 +1188,28 @@ dl.fields s {
   color: var(--gone);
   font-weight: 600;
 }
+.mark.failed {
+  color: var(--gone);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.failure {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--gone);
+  border-left-width: 4px;
+  border-radius: 6px;
+  color: var(--gone);
+}
+.failure pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 12.5px;
+  max-height: 14em;
+  overflow: auto;
+}
 .arrow.fx {
   stroke: var(--tok-kw);
 }

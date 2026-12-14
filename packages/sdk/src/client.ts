@@ -46,9 +46,12 @@ export interface Provider {
   startScenario(title: string, source?: SourceRef): Promise<void>;
   endScenario(status?: string): Promise<void>;
   startStep(title: string, detail?: { keyword?: string; group?: string; source?: SourceRef }): void;
-  /** End the step and wait until every provider has reported its counters. */
-  endStep(): Promise<void>;
-  /** Run `fn` as one step. */
+  /**
+   * End the step and wait until every provider has reported its counters.
+   * Pass `{ status: 'failed', error }` for a step that did not do what it should.
+   */
+  endStep(result?: { status?: string; error?: string }): Promise<void>;
+  /** Run `fn` as one step. If `fn` throws, the step is marked as failed and the error is thrown on. */
   step<T>(title: string, fn: () => T | Promise<T>): Promise<T>;
   /** Run `fn` as one scenario. */
   scenario<T>(title: string, fn: () => T | Promise<T>): Promise<T>;
@@ -81,6 +84,15 @@ const idle: Provider = {
   flush: () => Promise.resolve(),
   close: () => Promise.resolve(),
 };
+
+/** What to put on `step.end` for something that was thrown. */
+export function failure(error: unknown): { status: 'failed'; error: string } {
+  const text = error instanceof Error ? error.message : String(error);
+  // Test runners colour their messages; the page shows plain text.
+  // eslint-disable-next-line no-control-regex
+  const plain = text.replace(/\u001b\[[0-9;]*m/g, '').trim();
+  return { status: 'failed', error: plain.length > 2000 ? `${plain.slice(0, 2000)}…` : plain };
+}
 
 interface Transport {
   /** Keep the process alive (or stop doing so) while an answer is awaited. */
@@ -243,15 +255,19 @@ export function connect(options: ConnectOptions): Provider {
     startStep(title, detail = {}) {
       send({ type: 'step.start', title, ...detail, t: now() });
     },
-    endStep() {
-      return boundary({ type: 'step.end', t: now() });
+    endStep(result = {}) {
+      return boundary({ type: 'step.end', ...result, t: now() });
     },
     async step(title, fn) {
       provider.startStep(title);
+      let result: { status?: string; error?: string } = {};
       try {
         return await fn();
+      } catch (error) {
+        result = failure(error);
+        throw error;
       } finally {
-        await provider.endStep();
+        await provider.endStep(result);
       }
     },
     async scenario(title, fn) {

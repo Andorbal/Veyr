@@ -15,7 +15,7 @@ import type {
   Route,
   TestInfo,
 } from '@playwright/test';
-import { connect, rangesOf, type Provider, type SourceRef } from '@veyr/sdk';
+import { connect, failure, rangesOf, type Provider, type SourceRef } from '@veyr/sdk';
 import { CoverageMapper, type ScriptCoverage } from '../coverage/lines.js';
 import { DEFAULT_SOURCES, sourceMatcher, type SourceFilter } from '../glob.js';
 import { inlineMapOf, instrument, withInlineMap, type RawMap } from '../instrument/instrument.js';
@@ -169,15 +169,19 @@ export class Recorder {
       source: this.source(feature?.source ?? location),
       ...(feature?.group ? { group: feature.group } : {}),
     });
+    let result: { status?: string; error?: string } = {};
     try {
       return await body();
+    } catch (error) {
+      result = failure(error);
+      throw error;
     } finally {
       this.depth--;
-      await this.endStep();
+      await this.endStep(result);
     }
   }
 
-  private async endStep(): Promise<void> {
+  private async endStep(result: { status?: string; error?: string } = {}): Promise<void> {
     try {
       const page = this.page && !this.page.isClosed() ? this.page : null;
       if (page) {
@@ -197,7 +201,7 @@ export class Recorder {
         error instanceof Error ? error.message : error
       );
     }
-    await this.provider.endStep();
+    await this.provider.endStep(result);
   }
 
   private async shoot(page: Page, caption: string): Promise<void> {
@@ -221,6 +225,8 @@ export class Recorder {
         this.onBrowserEvents(batch)
       );
       await context.addInitScript({ content: this.tracer });
+      // `page.request` and `context.request` are the same kind of object as the `request` fixture.
+      this.patchApi(context.request);
       if (this.exploring) {
         await context.exposeBinding('__veyrAction', (source, title: string) => {
           if (source.page) this.page = source.page;

@@ -65,6 +65,10 @@ export interface StepStart {
 /** Ends the open step. The collector answers `done` once every provider has reported. */
 export interface StepEnd {
   type: 'step.end';
+  /** Free text. Leave out for a step that did what it should; `failed` marks one that did not. */
+  status?: string;
+  /** Why it failed, in the words of whatever threw. */
+  error?: string;
   t?: number;
 }
 
@@ -131,6 +135,8 @@ export interface Effect {
   title?: string;
   text?: string;
   show?: Show;
+  /** Set when it went wrong: the statement was refused, the message was not accepted. */
+  error?: string;
   t: number;
 }
 
@@ -259,7 +265,7 @@ const SHAPES: Record<ProviderEvent['type'], Field[]> = {
     opt('source', 'source'),
     opt('t', 'number'),
   ],
-  'step.end': [opt('t', 'number')],
+  'step.end': [opt('status', 'string'), opt('error', 'string'), opt('t', 'number')],
   call: [
     req('id', 'string'),
     opt('parent', 'string'),
@@ -293,6 +299,7 @@ const SHAPES: Record<ProviderEvent['type'], Field[]> = {
     opt('title', 'string'),
     opt('text', 'string'),
     opt('show', 'show'),
+    opt('error', 'string'),
     req('t', 'number'),
   ],
   exchange: [

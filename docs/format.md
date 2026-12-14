@@ -35,7 +35,7 @@ Fields marked with `?` are optional.
 | ---------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
 | `scenario.start` | `title`, `source?`, `t?`                           | Answered with `done`.                                             |
 | `step.start`     | `title`, `keyword?`, `group?`, `source?`, `t?`     | No answer. Refused while another step is open.                    |
-| `step.end`       | `t?`                                               | Answered with `done` once every provider has reported.            |
+| `step.end`       | `status?`, `error?`, `t?`                          | `status: "failed"` marks a step that went wrong; `error` says why. Answered with `done` once every provider has reported. |
 | `scenario.end`   | `status?`, `t?`                                    | `status` is free text; anything but `passed` is shown as a failure. Answered with `done`. |
 
 `source` is `{ "file": "…", "line"?: n }`.
@@ -55,7 +55,7 @@ Fields marked with `?` are optional.
 
 | Event      | Fields                                                               | Notes                                                                    |
 | ---------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `effect`   | `kind`, `id?`, `parent?`, `title?`, `text?`, `show?`, `t`            | A SQL statement, a message, a file write. `kind: "sql"` is drawn on the Database lifeline; any other kind gets a lifeline of its own. |
+| `effect`   | `kind`, `id?`, `parent?`, `title?`, `text?`, `show?`, `error?`, `t`  | A SQL statement, a message, a file write. `kind: "sql"` is drawn on the Database lifeline; any other kind gets a lifeline of its own. `error` marks one that went wrong and says why. |
 | `rows`     | `table`, `op`, `before?`, `after?`                                   | One row added, changed or removed. `op`: `insert`, `update`, `delete`.   |
 | `exchange` | `method`, `url`, `status`, `requestBody?`, `responseBody?`, `t`      | A request and its answer seen from outside, with bodies.                 |
 | `frame`    | `file`, `caption?`, `url?`, `t`                                      | A picture of the screen. `file` is relative to the recording directory (`welcome.dir`); write the image there first. |
