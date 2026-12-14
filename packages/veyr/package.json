@@ -31,5 +31,8 @@
     "@jridgewell/trace-mapping": "^0.3.31",
     "@veyr/sdk": "workspace:*",
     "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0"
   }
 }

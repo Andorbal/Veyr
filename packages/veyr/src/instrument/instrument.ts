@@ -18,7 +18,8 @@ import ts from 'typescript';
 
 type Remapping = typeof import('@jridgewell/remapping').default;
 const remapping: Remapping =
-  (remappingModule as unknown as { default?: Remapping }).default ?? (remappingModule as unknown as Remapping);
+  (remappingModule as unknown as { default?: Remapping }).default ??
+  (remappingModule as unknown as Remapping);
 
 export type RawMap = EncodedSourceMap;
 
@@ -80,7 +81,9 @@ const isAsync = (node: Wrappable): boolean =>
   Boolean(ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword));
 
 const textOf = (node: ts.Node | undefined): string =>
-  node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : '';
+  node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node))
+    ? node.text
+    : '';
 
 /**
  * A name a reader would recognise: the function's own name, the variable or
@@ -92,7 +95,11 @@ function nameOf(node: Wrappable, parent: ts.Node | undefined, enclosing: string)
   const own = textOf(node.name);
   if (own) return own;
   if (!parent) return '';
-  if (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) {
+  if (
+    ts.isVariableDeclaration(parent) ||
+    ts.isPropertyAssignment(parent) ||
+    ts.isPropertyDeclaration(parent)
+  ) {
     return textOf(parent.name);
   }
   if (ts.isCallExpression(parent)) {
@@ -143,7 +150,11 @@ function transformer(
                   block,
                   undefined,
                   f.createBlock(
-                    [f.createExpressionStatement(f.createCallExpression(id('__veyrE'), undefined, [id('__n')]))],
+                    [
+                      f.createExpressionStatement(
+                        f.createCallExpression(id('__veyrE'), undefined, [id('__n')])
+                      ),
+                    ],
                     true
                   )
                 ),
@@ -169,7 +180,10 @@ function transformer(
             );
           }
           count.wrapped++;
-          const call = f.createCallExpression(id('__veyrT'), undefined, [f.createStringLiteral(label), inner]);
+          const call = f.createCallExpression(id('__veyrT'), undefined, [
+            f.createStringLiteral(label),
+            inner,
+          ]);
           const wrapped = f.createBlock([f.createReturnStatement(call)], true);
           if (ts.isArrowFunction(visited)) {
             return f.updateArrowFunction(
@@ -235,7 +249,8 @@ function transformer(
       return visited;
     };
 
-    return (sourceFile) => ts.visitEachChild(sourceFile, (child) => visit(child, sourceFile, false, ''), context);
+    return (sourceFile) =>
+      ts.visitEachChild(sourceFile, (child) => visit(child, sourceFile, false, ''), context);
   };
 }
 
@@ -244,15 +259,11 @@ function transformer(
  * Throws if the code cannot be parsed; callers leave such a file untouched.
  */
 export function instrument(code: string, options: InstrumentOptions): Instrumented {
-  let source = code;
-  let inputMap = options.inputMap ?? null;
-  if (!inputMap) {
-    const found = inlineMapOf(code);
-    inputMap = found.map;
-    source = found.code;
-  } else {
-    source = code.replace(MAP_COMMENT, '');
-  }
+  const found = options.inputMap
+    ? { map: options.inputMap, code: code.replace(MAP_COMMENT, '') }
+    : inlineMapOf(code);
+  const inputMap = found.map;
+  const source = found.code;
   const tracer = inputMap && inputMap.mappings ? new TraceMap(inputMap) : null;
   const relCache = new Map<string | null, string | null>();
   const relOf = (name: string | null): string | null => {
@@ -309,7 +320,9 @@ export function instrument(code: string, options: InstrumentOptions): Instrument
   const first = stepMap.sources?.[0];
   const map =
     tracer && inputMap
-      ? (remapping(stepMap as never, (file) => (file === first ? (inputMap as never) : null)) as unknown as RawMap)
+      ? (remapping(stepMap as never, (file) =>
+          file === first ? (inputMap as never) : null
+        ) as unknown as RawMap)
       : stepMap;
   return { code: outCode, map, wrapped: count.wrapped };
 }

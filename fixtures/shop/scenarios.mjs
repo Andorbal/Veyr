@@ -13,7 +13,15 @@ const request = async (method, path, body) => {
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await response.json();
-  veyr.send({ type: 'exchange', method, url: path, status: response.status, requestBody: body, responseBody: result, t: veyr.now() });
+  veyr.send({
+    type: 'exchange',
+    method,
+    url: path,
+    status: response.status,
+    requestBody: body,
+    responseBody: result,
+    t: veyr.now(),
+  });
   return { status: response.status, body: result };
 };
 const expectStatus = (result, status) => {

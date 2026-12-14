@@ -167,8 +167,7 @@ export function connect(options: ConnectOptions): Provider {
       else if (message.type === 'done') {
         waiters.shift()?.();
         transport.hold(waiters.length > 0);
-      }
-      else if (message.type === 'mark') void answerMark(message.step);
+      } else if (message.type === 'mark') void answerMark(message.step);
     });
   }
 
@@ -280,7 +279,10 @@ export function connect(options: ConnectOptions): Provider {
  * It is filed under the function that is running, so it appears in the
  * sequence at the right place. Does nothing when the app is not being recorded.
  */
-export function effect(kind: string, detail: Omit<Effect, 'type' | 'kind' | 't' | 'parent' | 'id'> = {}): void {
+export function effect(
+  kind: string,
+  detail: Omit<Effect, 'type' | 'kind' | 't' | 'parent' | 'id'> = {}
+): void {
   const report = (globalThis as { __veyrEffect?: (kind: string, detail: object) => void }).__veyrEffect;
   if (report) report(kind, detail);
 }

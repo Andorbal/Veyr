@@ -96,7 +96,11 @@ export function activate(root: string): void {
     // Called by recorded code: that caller. Otherwise a library ran it: the
     // function whose async context this is, when it is in the same file (a
     // callback handed to a transaction or a timer), else the request.
-    const parent = direct ? direct.id : context?.call && context.file === info.file ? context.id : node.request;
+    const parent = direct
+      ? direct.id
+      : context?.call && context.file === info.file
+        ? context.id
+        : node.request;
     connection.send({
       type: 'call',
       id: node.id,
@@ -207,7 +211,8 @@ export function activate(root: string): void {
   connection.onMark(async () => {
     const coverage = await takeCoverage();
     const { ran, executable } = mapper.take(coverage.filter((script) => mapper.has(script.url)));
-    for (const [file, lines] of executable) connection.send({ type: 'source', file, executable: rangesOf(lines) });
+    for (const [file, lines] of executable)
+      connection.send({ type: 'source', file, executable: rangesOf(lines) });
     for (const [file, lines] of ran) connection.send({ type: 'lines', file, ran: rangesOf(lines) });
   });
 }

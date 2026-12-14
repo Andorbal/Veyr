@@ -73,7 +73,13 @@ export class CoverageMapper {
       }
     });
     segments.sort((a, b) => a.offset - b.offset);
-    this.scripts.set(url, { segments, functions: new Map(), byFn: new Map(), assigned: false, announced: false });
+    this.scripts.set(url, {
+      segments,
+      functions: new Map(),
+      byFn: new Map(),
+      assigned: false,
+      announced: false,
+    });
   }
 
   /** Tag each segment with the innermost function that contains it. */

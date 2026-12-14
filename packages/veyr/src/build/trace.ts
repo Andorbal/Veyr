@@ -124,7 +124,8 @@ const isComponent = (n: Node): boolean => n.file.endsWith('.svelte') && n.name =
 
 /** Compiler-generated code: no source line, or Svelte's numbered element helpers. */
 const isGenerated = (n: Node): boolean =>
-  n.kind === 'call' && ((n.line === 0 && !isComponent(n)) || (n.file.endsWith('.svelte') && /_\d+$/.test(n.name)));
+  n.kind === 'call' &&
+  ((n.line === 0 && !isComponent(n)) || (n.file.endsWith('.svelte') && /_\d+$/.test(n.name)));
 
 function callLabel(n: Node): string {
   if (isComponent(n)) return 'render';
@@ -137,7 +138,19 @@ function callLabel(n: Node): string {
 export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace | null {
   const nodes: Node[] = [];
   const byId = new Map<string, Node>();
-  const blank = { parentId: null, indirect: false, file: '', line: 0, end: 0, name: '', text: '', lane: '', link: null, changed: false, index: -1 };
+  const blank = {
+    parentId: null,
+    indirect: false,
+    file: '',
+    line: 0,
+    end: 0,
+    name: '',
+    text: '',
+    lane: '',
+    link: null,
+    changed: false,
+    index: -1,
+  };
   inputs.forEach(({ p, e }, order) => {
     const ns = (id: string | undefined): string | null => (id ? `${p}:${id}` : null);
     let node: Node | null = null;
@@ -170,7 +183,16 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
         link: e.link ?? null,
       };
     } else if (e.type === 'response') {
-      node = { ...blank, id: `${p}:r${order}`, kind: 'response', process: p, t: e.t, order, parentId: ns(e.request), text: String(e.status) };
+      node = {
+        ...blank,
+        id: `${p}:r${order}`,
+        kind: 'response',
+        process: p,
+        t: e.t,
+        order,
+        parentId: ns(e.request),
+        text: String(e.status),
+      };
     } else if (e.type === 'effect') {
       node = {
         ...blank,
@@ -250,7 +272,12 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
     return Boolean(caller && caller.kind === 'call' && caller.changed && !isGenerated(caller));
   };
   const isHook = (n: Node): boolean =>
-    n.kind === 'call' && n.indirect && context.isServer(n.process) && !isGenerated(n) && !kept(n) && inRelevant(n);
+    n.kind === 'call' &&
+    n.indirect &&
+    context.isServer(n.process) &&
+    !isGenerated(n) &&
+    !kept(n) &&
+    inRelevant(n);
 
   nodes.sort((a, b) => a.t - b.t || a.order - b.order);
   nodes.forEach((n, index) => (n.index = index));
@@ -265,8 +292,8 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
   const out = nodes.map((n): TraceNode => {
     const parent = parentOf(n);
     let flags = 0;
-    let text = '';
-    let label = '';
+    let text: string;
+    let label: string;
     if (n.kind === 'call') {
       if (isGenerated(n)) flags |= FLAG.generated;
       if (n.changed) flags |= FLAG.changed;

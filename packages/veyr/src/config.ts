@@ -52,7 +52,9 @@ export function loadConfig(cwd: string, explicit?: string): LoadedConfig {
   try {
     config = JSON.parse(fs.readFileSync(file, 'utf8')) as VeyrConfig;
   } catch (error) {
-    throw new Error(`${file} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`${file} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
   }
   return { config, dir: explicit ? cwd : path.dirname(file), file };
 }

@@ -30,7 +30,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export function repoRoot(cwd: string): string {
   try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
   } catch {
     return cwd;
   }
@@ -80,7 +84,9 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
 
   const command = options.command?.length ? options.command.join(' ') : config.steps?.run;
   if (!command) {
-    throw new Error('Nothing to run. Give the command that runs your scenarios after "--", or set steps.run in veyr.config.json.');
+    throw new Error(
+      'Nothing to run. Give the command that runs your scenarios after "--", or set steps.run in veyr.config.json.'
+    );
   }
 
   const sources = sourceFilter(config);
@@ -102,7 +108,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   };
 
   const started: ChildProcess[] = [];
-  let exitCode = 1;
+  let exitCode: number;
   try {
     for (const [name, spec] of Object.entries<ProcessConfig>(config.processes ?? {})) {
       log(`veyr: starting ${name}: ${spec.run}`);
@@ -137,6 +143,13 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     }
   }
 
-  const summary = buildSite({ recording, site, root, base: options.base ?? null, sources, mask: config.mask });
+  const summary = buildSite({
+    recording,
+    site,
+    root,
+    base: options.base ?? null,
+    sources,
+    mask: config.mask,
+  });
   return { summary, exitCode, page: path.join(site, 'index.html') };
 }

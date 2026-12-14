@@ -14,7 +14,14 @@ function run(code: string, typescript = false): { labels: string[]; exports: Rec
   };
   const exports: Record<string, unknown> = {};
   const body = out.replace(/^export /gm, '');
-  new Function('__veyrT', '__veyrH', '__veyrR', '__veyrE', 'exports', `${body}\nexports.result = typeof main === 'function' ? main() : undefined;`)(
+  new Function(
+    '__veyrT',
+    '__veyrH',
+    '__veyrR',
+    '__veyrE',
+    'exports',
+    `${body}\nexports.result = typeof main === 'function' ? main() : undefined;`
+  )(
     trace,
     (_n: number, value: unknown) => value,
     (_n: number, value: unknown) => value,
@@ -26,13 +33,17 @@ function run(code: string, typescript = false): { labels: string[]; exports: Rec
 
 describe('instrument', () => {
   it('labels a function with its file, line range and name', () => {
-    const { labels, exports } = run('function add(a, b) {\n  return a + b;\n}\nfunction main() { return add(2, 3); }');
+    const { labels, exports } = run(
+      'function add(a, b) {\n  return a + b;\n}\nfunction main() { return add(2, 3); }'
+    );
     expect(exports.result).toBe(5);
     expect(labels).toEqual(['src/a.ts|4-4|main', 'src/a.ts|1-3|add']);
   });
 
   it('names arrows by what they are assigned to, and callbacks by who receives them', () => {
-    const { labels } = run('const twice = (x) => x * 2;\nfunction main() { return [1].map((x) => twice(x)); }');
+    const { labels } = run(
+      'const twice = (x) => x * 2;\nfunction main() { return [1].map((x) => twice(x)); }'
+    );
     expect(labels).toEqual(['src/a.ts|2-2|main', 'src/a.ts|2-2|(map callback)', 'src/a.ts|1-1|twice']);
   });
 
@@ -53,9 +64,12 @@ describe('instrument', () => {
   });
 
   it('leaves generators, accessors and constructors alone', () => {
-    const { wrapped } = instrument('function* g() { yield 1; }\nclass A { constructor() {} get x() { return 1; } }', {
-      relOf: () => 'src/a.ts',
-    });
+    const { wrapped } = instrument(
+      'function* g() { yield 1; }\nclass A { constructor() {} get x() { return 1; } }',
+      {
+        relOf: () => 'src/a.ts',
+      }
+    );
     expect(wrapped).toBe(0);
   });
 

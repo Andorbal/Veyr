@@ -140,10 +140,13 @@ function report(summary: Awaited<ReturnType<typeof buildSite>>, base: string | n
   console.log(`\nveyr: ${summary.scenarios} scenarios, ${summary.steps} steps, ${summary.files} files`);
   if (base) {
     const ran = summary.changedExecutable - summary.neverRan;
-    console.log(`veyr: ${ran} of ${summary.changedExecutable} changed lines of code ran; ${summary.neverRan} never ran`);
+    console.log(
+      `veyr: ${ran} of ${summary.changedExecutable} changed lines of code ran; ${summary.neverRan} never ran`
+    );
   }
   for (const problem of summary.problems.slice(0, 10)) console.log(`veyr: problem: ${problem}`);
-  if (summary.problems.length > 10) console.log(`veyr: and ${summary.problems.length - 10} more problems (see recording/meta.json)`);
+  if (summary.problems.length > 10)
+    console.log(`veyr: and ${summary.problems.length - 10} more problems (see recording/meta.json)`);
 }
 
 main().then(

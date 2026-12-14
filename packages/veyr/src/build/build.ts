@@ -5,7 +5,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linesOf, rangesOf, type LineRange, type ProviderEvent, type Rows, type Show, type SourceRef } from '@veyr/sdk';
+import {
+  linesOf,
+  rangesOf,
+  type LineRange,
+  type ProviderEvent,
+  type Rows,
+  type Show,
+  type SourceRef,
+} from '@veyr/sdk';
 import { readRecording, type Filed } from '../collector/collector.js';
 import { sourceMatcher, type SourceFilter } from '../glob.js';
 import { changesSince } from './git.js';
@@ -42,7 +50,18 @@ interface RanFile {
   anonymous: number;
 }
 
-const DEFAULT_MASK = ['password', 'passwd', 'token', 'secret', 'hash', 'code_verifier', 'authorization', 'cookie', 'api_key', 'apikey'];
+const DEFAULT_MASK = [
+  'password',
+  'passwd',
+  'token',
+  'secret',
+  'hash',
+  'code_verifier',
+  'authorization',
+  'cookie',
+  'api_key',
+  'apikey',
+];
 const KEYWORD = /^(Given|When|Then|And|But)\s+(.*)$/s;
 
 function tidier(mask: string[]): (value: unknown, depth?: number, key?: string) => unknown {
@@ -150,11 +169,20 @@ export function buildSite(options: BuildOptions): BuildSummary {
       const ranFile = (rel: string, process: number): RanFile => {
         const key = `${process}:${rel}`;
         let entry = ranFiles.get(key);
-        if (!entry) ranFiles.set(key, (entry = { path: rel, process, lines: new Set(), fns: new Map(), anonymous: 0 }));
+        if (!entry)
+          ranFiles.set(key, (entry = { path: rel, process, lines: new Set(), fns: new Map(), anonymous: 0 }));
         return entry;
       };
       const frames: { file: string; caption: string }[] = [];
-      const exchanges: { method: string; path: string; shape: string; status: number; requestBody: unknown; responseBody: unknown; routine?: boolean }[] = [];
+      const exchanges: {
+        method: string;
+        path: string;
+        shape: string;
+        status: number;
+        requestBody: unknown;
+        responseBody: unknown;
+        routine?: boolean;
+      }[] = [];
       const db: { table: string; op: Rows['op']; fields: unknown[] }[] = [];
       const effects: { kind: string; title: string; text: string | null; show: Show | null }[] = [];
       let pageUrl: string | null = null;
@@ -173,11 +201,17 @@ export function buildSite(options: BuildOptions): BuildSummary {
             if (fn) fn.count++;
             else entry.fns.set(key, { name: e.name, line: e.line, count: 1 });
           }
-        } else if (e.type === 'request.in' || e.type === 'request.out' || e.type === 'response') traceInput.push({ p, e });
+        } else if (e.type === 'request.in' || e.type === 'request.out' || e.type === 'response')
+          traceInput.push({ p, e });
         else if (e.type === 'effect') {
           traceInput.push({ p, e });
           if (e.kind !== 'sql') {
-            effects.push({ kind: e.kind, title: e.title ?? e.kind, text: e.text ?? null, show: e.show ? { as: e.show.as, value: tidy(e.show.value) } : null });
+            effects.push({
+              kind: e.kind,
+              title: e.title ?? e.kind,
+              text: e.text ?? null,
+              show: e.show ? { as: e.show.as, value: tidy(e.show.value) } : null,
+            });
           }
         } else if (e.type === 'frame') {
           const from = path.join(options.recording, e.file);
@@ -214,11 +248,21 @@ export function buildSite(options: BuildOptions): BuildSummary {
         calls: exchanges,
         db,
         effects,
-        trace: buildTrace(traceInput, { isServer: (p) => processes[p]?.kind === 'server', fnChanged }) as Trace | null,
+        trace: buildTrace(traceInput, {
+          isServer: (p) => processes[p]?.kind === 'server',
+          fnChanged,
+        }) as Trace | null,
         ranFiles: [...ranFiles.values()] as unknown[],
       };
     });
-    return { kind: 'scenario', id: `s${s + 1}`, title: scenario.title, source: scenario.source ?? null, status: scenario.status ?? null, steps };
+    return {
+      kind: 'scenario',
+      id: `s${s + 1}`,
+      title: scenario.title,
+      source: scenario.source ?? null,
+      status: scenario.status ?? null,
+      steps,
+    };
   });
 
   // ------------------------------------------------------------ emit files
@@ -246,7 +290,8 @@ export function buildSite(options: BuildOptions): BuildSummary {
     const exec = executable.get(rel) ?? new Set<number>();
     const unreached = new Set<number>();
     for (const line of pr) {
-      if (exec.has(line) && !ran.get(rel)?.has(line) && !ranAtStartup.get(rel)?.has(line)) unreached.add(line);
+      if (exec.has(line) && !ran.get(rel)?.has(line) && !ranAtStartup.get(rel)?.has(line))
+        unreached.add(line);
     }
     const id = fileOut.length;
     fileIds.set(rel, id);
@@ -333,7 +378,8 @@ export function buildSite(options: BuildOptions): BuildSummary {
     `window.VEYR_DATA = [\n${records.map((r) => JSON.stringify(r).replace(/<\/script/gi, '<\\/script')).join(',\n')}\n];\n`
   );
   const viewer = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'viewer');
-  for (const name of fs.readdirSync(viewer)) fs.copyFileSync(path.join(viewer, name), path.join(options.site, name));
+  for (const name of fs.readdirSync(viewer))
+    fs.copyFileSync(path.join(viewer, name), path.join(options.site, name));
 
   return {
     site: options.site,
@@ -346,7 +392,10 @@ export function buildSite(options: BuildOptions): BuildSummary {
   };
 }
 
-function tidyRows(change: Rows, tidy: (value: unknown, depth?: number, key?: string) => unknown): { table: string; op: Rows['op']; fields: unknown[] } {
+function tidyRows(
+  change: Rows,
+  tidy: (value: unknown, depth?: number, key?: string) => unknown
+): { table: string; op: Rows['op']; fields: unknown[] } {
   const fields: unknown[] = [];
   const before = change.before ?? {};
   const after = change.after ?? {};

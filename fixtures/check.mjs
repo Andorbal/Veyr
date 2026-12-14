@@ -1,0 +1,90 @@
+// Records the fixture shop twice (HTTP scenarios, then browser tests) with the
+// built command, and checks that the page's data says what really happened.
+// Run with `pnpm test:fixtures` after `pnpm build`.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const cli = path.join(here, '..', 'packages', 'veyr', 'dist', 'cli.js');
+const shop = path.join(here, 'shop');
+
+function record(args, out) {
+  execFileSync(process.execPath, [cli, 'record', '--out', out, ...args], { cwd: shop, stdio: 'pipe' });
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(shop, out, 'site', 'data.js'), 'utf8'), sandbox);
+  // Through JSON, so the values belong to this realm and compare with deepEqual.
+  const data = JSON.parse(JSON.stringify(sandbox.window.VEYR_DATA));
+  const meta = data.find((r) => r.kind === 'meta');
+  const files = data.filter((r) => r.kind === 'file');
+  return { meta, files, scenarios: data.filter((r) => r.kind === 'scenario') };
+}
+const names = (step, files) =>
+  step.ranFiles.flatMap((r) => r.fns.map((fn) => `${path.basename(files[r.file].path)}:${fn.name}`));
+const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step.trace.s[n[6]]);
+
+// 1. Scenarios that a script reports through the SDK.
+{
+  const { meta, files, scenarios } = record([], '.veyr-check');
+  assert.deepEqual(meta.problems, []);
+  assert.equal(scenarios.length, 2);
+  const order = scenarios[0].steps[1];
+  assert.match(order.text, /POST \/api\/orders/);
+  for (const fn of [
+    'orders.ts:placeOrder',
+    'inventory.ts:reserve',
+    'store.ts:saveStock',
+    'store.ts:insertOrder',
+  ]) {
+    assert.ok(names(order, files).includes(fn), `${fn} should have run when an order was placed`);
+  }
+  // Call order survives an await: saveStock is called by reserve, not by the request.
+  const { n, s } = order.trace;
+  const save = n.findIndex((node) => node[0] === 0 && s[node[6]] === 'saveStock');
+  assert.equal(s[n[n[save][2]][6]], 'reserve');
+  assert.equal(order.effects.length, 2, 'two custom effects from store.ts');
+  assert.equal(order.calls[0].status, 201);
+  const refused = scenarios[1].steps.find((step) => step.calls.some((c) => c.status === 409));
+  assert.ok(refused, 'the refused order is recorded with its 409');
+  assert.ok(!callsOf(refused).includes('insertOrder'), 'a refused order inserts nothing');
+}
+
+// 2. The same shop driven by Playwright tests that know nothing about Veyr.
+{
+  const { meta, files, scenarios } = record(['--config', 'veyr.playwright.json'], '.veyr-check');
+  assert.deepEqual(meta.problems, []);
+  assert.deepEqual(meta.processes.map((p) => p.kind).sort(), ['browser', 'server']);
+  assert.deepEqual(
+    scenarios.map((sc) => [sc.title, sc.status, sc.steps.length]),
+    [
+      ['a customer buys tea', 'passed', 3],
+      ['the last mug cannot be bought twice', 'passed', 3],
+      ['the API refuses a quantity of zero', 'passed', 1],
+    ]
+  );
+  const click = scenarios[0].steps[2];
+  assert.match(click.text, /^click /);
+  assert.equal(click.source.file, 'fixtures/shop/tests/shop.spec.ts');
+  assert.equal(click.source.line, 7);
+  assert.ok(click.frames.length >= 1, 'a screen was captured');
+  const ran = names(click, files);
+  for (const fn of ['app.js:buy', 'api.js:postJson', 'orders.ts:placeOrder']) {
+    assert.ok(ran.includes(fn), `${fn} should have run on the click`);
+  }
+  // The browser's request and the server's handling of it are one chain.
+  const { n } = click.trace;
+  const received = n.find((node) => node[0] === 2 && node[2] >= 0);
+  assert.ok(
+    received && n[received[2]][0] === 1,
+    'the request the server received hangs off the one the browser sent'
+  );
+  const when = scenarios[1].steps[1];
+  assert.deepEqual([when.keyword, when.text], ['When', 'the customer asks for 3 mugs']);
+  assert.equal(scenarios[2].steps[0].calls[0].status, 400);
+}
+
+fs.rmSync(path.join(shop, '.veyr-check'), { recursive: true, force: true });
+console.log('fixtures: ok');

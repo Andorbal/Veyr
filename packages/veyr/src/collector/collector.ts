@@ -120,7 +120,8 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
     for (const e of events) out.write(`${JSON.stringify({ p, s, k, e } satisfies Filed)}\n`);
   };
   const tell = (connection: Connection, message: CollectorMessage): void => {
-    if (connection.socket && !connection.socket.destroyed) connection.socket.write(`${JSON.stringify(message)}\n`);
+    if (connection.socket && !connection.socket.destroyed)
+      connection.socket.write(`${JSON.stringify(message)}\n`);
   };
 
   /** Ask everyone but `source` for what they hold, and file it under (s, k). */
@@ -134,7 +135,9 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
           const timer = setTimeout(() => {
             connection.marked.delete(seq);
             const who = meta.providers[connection.index];
-            problem(`${who?.provider ?? 'a provider'} (${who?.process ?? '?'}) did not answer a mark within ${markTimeoutMs} ms`);
+            problem(
+              `${who?.provider ?? 'a provider'} (${who?.process ?? '?'}) did not answer a mark within ${markTimeoutMs} ms`
+            );
             resolve();
           }, markTimeoutMs);
           connection.marked.set(seq, () => {
@@ -153,7 +156,9 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
           const index = observerIndex.get(observer);
           if (index !== undefined) file(index, s, k, events);
         } catch (error) {
-          problem(`observer ${observer.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+          problem(
+            `observer ${observer.name} failed: ${error instanceof Error ? error.message : String(error)}`
+          );
         }
       })
     );
@@ -176,8 +181,15 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
     } else if (event.type === 'step.start') {
       const current = meta.scenarios[scenario];
       if (!current) return problem('step.start arrived outside a scenario and was ignored');
-      if (stepOpen) return problem(`step.start "${event.title}" arrived while a step was open and was ignored`);
-      step = current.steps.push({ title: event.title, keyword: event.keyword, group: event.group, source: event.source }) - 1;
+      if (stepOpen)
+        return problem(`step.start "${event.title}" arrived while a step was open and was ignored`);
+      step =
+        current.steps.push({
+          title: event.title,
+          keyword: event.keyword,
+          group: event.group,
+          source: event.source,
+        }) - 1;
       stepOpen = true;
     } else if (event.type === 'step.end') {
       if (stepOpen) await gather(null, scenario, step);
@@ -277,7 +289,10 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
   const { port } = server.address() as net.AddressInfo;
 
   for (const observer of observers) {
-    observerIndex.set(observer, meta.providers.push({ provider: observer.name, process: observer.name, kind: 'other' }) - 1);
+    observerIndex.set(
+      observer,
+      meta.providers.push({ provider: observer.name, process: observer.name, kind: 'other' }) - 1
+    );
     await observer.start?.();
   }
 

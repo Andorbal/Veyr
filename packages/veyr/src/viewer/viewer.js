@@ -2,7 +2,12 @@
    VEYR_DATA array that data.js defines and draws everything from that. */
 (() => {
   const DATA = window.VEYR_DATA || [];
-  const meta = DATA.find((r) => r.kind === 'meta') || { processes: [], problems: [], otherChanged: [], tour: true };
+  const meta = DATA.find((r) => r.kind === 'meta') || {
+    processes: [],
+    problems: [],
+    otherChanged: [],
+    tour: true,
+  };
   const scenarios = DATA.filter((r) => r.kind === 'scenario');
   const files = DATA.filter((r) => r.kind === 'file');
   const $ = (id) => document.getElementById(id);
@@ -157,7 +162,8 @@
     ? `<span>Tour</span>${esc(subject)}`
     : `<span>${esc(meta.repo || '')}</span>${esc(subject)} <span style="margin-left:6px">since ${esc(meta.base)}</span>`;
   if (tour) {
-    $('tally').innerHTML = `<span><b>${scenarios.length}</b> ${scenarios.length === 1 ? 'scenario' : 'scenarios'}, <b>${stepCount}</b> steps</span>`;
+    $('tally').innerHTML =
+      `<span><b>${scenarios.length}</b> ${scenarios.length === 1 ? 'scenario' : 'scenarios'}, <b>${stepCount}</b> steps</span>`;
     $('never-tab').hidden = true;
   } else {
     $('tally').innerHTML = executable
@@ -172,7 +178,8 @@
     const s = scenarios[state.scenario];
     let html = '<div class="scenarios">';
     scenarios.forEach((sc, i) => {
-      const failed = sc.status && sc.status !== 'passed' ? ` <span class="fail">${esc(sc.status)}</span>` : '';
+      const failed =
+        sc.status && sc.status !== 'passed' ? ` <span class="fail">${esc(sc.status)}</span>` : '';
       html += `<button class="scenario" data-scenario="${i}" aria-pressed="${i === state.scenario}"><small>Scenario ${i + 1} of ${scenarios.length}${failed}</small>${esc(sc.title)}</button>`;
     });
     html += '</div>';
@@ -185,9 +192,13 @@
       const t = stepTotals(step);
       const marks =
         (t.lines ? `<span class="mark code" title="Changed lines that ran">${t.lines} lines</span>` : '') +
-        (t.writes ? `<span class="mark wire" title="Write requests">${plural(t.writes, 'write')}</span>` : '') +
+        (t.writes
+          ? `<span class="mark wire" title="Write requests">${plural(t.writes, 'write')}</span>`
+          : '') +
         (t.rows ? `<span class="mark rows" title="Rows changed">${plural(t.rows, 'row')}</span>` : '') +
-        (t.effects ? `<span class="mark wire" title="Other effects">${plural(t.effects, 'effect')}</span>` : '');
+        (t.effects
+          ? `<span class="mark wire" title="Other effects">${plural(t.effects, 'effect')}</span>`
+          : '');
       const keyword = step.keyword ? `<span class="kw">${esc(step.keyword)}</span> ` : '';
       html += `<button class="step" data-step="${i}" aria-current="${i === state.step}">${keyword}${esc(step.text)}<span class="marks">${marks}</span></button>`;
     });
@@ -200,7 +211,9 @@
   function renderStage(keepScroll) {
     const s = scenarios[state.scenario];
     const step = s.steps[state.step];
-    const ref = step.source ? `${esc(base(step.source.file))}${step.source.line ? `:${step.source.line}` : ''}` : '';
+    const ref = step.source
+      ? `${esc(base(step.source.file))}${step.source.line ? `:${step.source.line}` : ''}`
+      : '';
     let html =
       `<div class="stepnav"><button id="prev" aria-label="Previous step" ${state.step === 0 ? 'disabled' : ''}>←</button>` +
       `<button id="next" aria-label="Next step" ${state.step === s.steps.length - 1 ? 'disabled' : ''}>→</button>` +
@@ -275,7 +288,8 @@
       if (flags & 1) continue;
       let visible = Boolean(full || under[i]);
       if (kind === KIND.CALL) visible = (visible || Boolean(flags & 12)) && N[i][4] !== null;
-      else if (kind === KIND.OUT || kind === KIND.EFFECT) visible = visible || anc[i] >= 0 || Boolean(flags & 64);
+      else if (kind === KIND.OUT || kind === KIND.EFFECT)
+        visible = visible || anc[i] >= 0 || Boolean(flags & 64);
       else if (kind === KIND.IN) {
         // A request that the sender's arrow already draws is not drawn twice.
         if (p >= 0) {
@@ -288,7 +302,15 @@
       } else if (kind === KIND.RESPONSE) visible = p >= 0 && Boolean(stands[p]);
       shown[i] = visible ? 1 : 0;
       chip[i] =
-        visible && kind === KIND.CALL && flags & 8 && !(flags & 4) && !full && !under[i] && !state.unboxed.has(i) ? 1 : 0;
+        visible &&
+        kind === KIND.CALL &&
+        flags & 8 &&
+        !(flags & 4) &&
+        !full &&
+        !under[i] &&
+        !state.unboxed.has(i)
+          ? 1
+          : 0;
     }
     const hidden = new Int32Array(count);
     for (let i = count - 1; i >= 0; i--) {
@@ -304,7 +326,12 @@
     const add = (row) => {
       const last = rows[rows.length - 1];
       const same =
-        last && last.t === row.t && last.from === row.from && last.to === row.to && last.label === row.label && last.file === row.file;
+        last &&
+        last.t === row.t &&
+        last.from === row.from &&
+        last.to === row.to &&
+        last.label === row.label &&
+        last.file === row.file;
       if (same && (row.t === 'call' || row.t === 'fx' || row.t === 'self')) last.ids.push(row.ids[0]);
       else rows.push(row);
     };
@@ -315,7 +342,13 @@
       if (kind === KIND.CALL) {
         if (chip[i]) {
           const name = S[text];
-          const item = { id: i, label: name && !name.startsWith('(') ? name : `${base(files[file].path)} hook`, file, line, process };
+          const item = {
+            id: i,
+            label: name && !name.startsWith('(') ? name : `${base(files[file].path)} hook`,
+            file,
+            line,
+            process,
+          };
           const last = rows[rows.length - 1];
           if (last && last.t === 'hooks' && last.at === home(process)) last.items.push(item);
           else rows.push({ t: 'hooks', at: home(process), items: [item] });
@@ -332,12 +365,34 @@
         rows.push({ t: 'http', from, to, label: S[label], title: S[text], ids: [i] });
       } else if (kind === KIND.IN) {
         fromOf.set(i, CLIENT);
-        rows.push({ t: 'http', from: CLIENT, to: `srv:${process}`, label: S[label], title: S[text], ids: [i] });
+        rows.push({
+          t: 'http',
+          from: CLIENT,
+          to: `srv:${process}`,
+          label: S[label],
+          title: S[text],
+          ids: [i],
+        });
       } else if (kind === KIND.EFFECT) {
-        add({ t: 'fx', sql: S[lane] === 'sql', from, to: `fx:${S[lane]}`, label: S[label], title: S[text], ids: [i] });
+        add({
+          t: 'fx',
+          sql: S[lane] === 'sql',
+          from,
+          to: `fx:${S[lane]}`,
+          label: S[label],
+          title: S[text],
+          ids: [i],
+        });
       } else {
         const sender = N[p][2] >= 0 ? N[p][2] : p;
-        rows.push({ t: 'reply', from: `srv:${process}`, to: fromOf.get(sender) || CLIENT, label: S[label], bad: Boolean(flags & 32), ids: [i] });
+        rows.push({
+          t: 'reply',
+          from: `srv:${process}`,
+          to: fromOf.get(sender) || CLIENT,
+          label: S[label],
+          bad: Boolean(flags & 32),
+          ids: [i],
+        });
       }
     }
     for (const row of rows) {
@@ -402,7 +457,10 @@
         head += `<div class="life actor" style="width:${COL}px"><span class="badge none">.</span><span class="nm">${esc(who[0])}</span><span class="sub">${esc(who[1])}</span></div>`;
       } else {
         const f = fileOf(k);
-        const badge = f.status === 'as-is' ? '<span class="badge none">.</span>' : `<span class="badge ${f.status}">${f.status}</span>`;
+        const badge =
+          f.status === 'as-is'
+            ? '<span class="badge none">.</span>'
+            : `<span class="badge ${f.status}">${f.status}</span>`;
         head += `<button class="life" style="width:${COL}px" data-file="${f.id}" data-side="${k.slice(1).split(':')[0]}" title="${esc(f.path)}">${badge}<span class="nm">${esc(base(f.path))}</span><span class="sub">${esc(where(f.path))}</span></button>`;
       }
     }
@@ -426,13 +484,28 @@
         labels +=
           `<div class="hooks" style="left:${left}px;top:${y}px;width:${boxW}px"><small>Unchanged code the server runs here, in order ` +
           `<button class="xp" data-unbox="${r.items.map((it) => it.id).join(',')}" title="Draw these as calls">▸ as calls</button></small><div class="chips">` +
-          r.items.map((it) => `<button data-file="${it.file}" data-side="${it.process}" data-goto="${it.line}">${esc(it.label)}</button>`).join('') +
+          r.items
+            .map(
+              (it) =>
+                `<button data-file="${it.file}" data-side="${it.process}" data-goto="${it.line}">${esc(it.label)}</button>`
+            )
+            .join('') +
           '</div></div>';
         y += 34 + chipLines * 21 + 10;
         continue;
       }
       const cls =
-        r.t === 'call' || r.t === 'self' ? (r.changed ? 'new' : 'ctx') : r.t === 'reply' && r.bad ? 'bad' : r.t === 'fx' ? (r.sql ? 'sql' : 'fx') : r.t;
+        r.t === 'call' || r.t === 'self'
+          ? r.changed
+            ? 'new'
+            : 'ctx'
+          : r.t === 'reply' && r.bad
+            ? 'bad'
+            : r.t === 'fx'
+              ? r.sql
+                ? 'sql'
+                : 'fx'
+              : r.t;
       const count = r.ids.length > 1 ? ` <span class="x">×${r.ids.length}</span>` : '';
       const text = esc(r.label) + count;
       const name =
@@ -465,7 +538,9 @@
     const hasFx = allRows.some((r) => r.t === 'fx' && !r.sql);
     html +=
       '<div class="seqkey">' +
-      (tour ? '' : '<span><i class="k-new"></i>into code the change wrote</span><span><i class="k-ctx"></i>into unchanged code</span>') +
+      (tour
+        ? ''
+        : '<span><i class="k-new"></i>into code the change wrote</span><span><i class="k-ctx"></i>into unchanged code</span>') +
       '<span><i class="k-http"></i>request and reply</span>' +
       (allRows.some((r) => r.t === 'fx' && r.sql) ? '<span><i class="k-sql"></i>SQL</span>' : '') +
       (hasFx ? '<span><i class="k-fx"></i>other effects</span>' : '') +
@@ -495,7 +570,11 @@
   const card = (r) => {
     const f = files[r.file];
     const fns = fnNames(r, 6);
-    const what = fns.length ? fns.join(' · ') : r.anonymous ? plural(r.anonymous, 'callback') : 'top-level code';
+    const what = fns.length
+      ? fns.join(' · ')
+      : r.anonymous
+        ? plural(r.anonymous, 'callback')
+        : 'top-level code';
     return (
       `<button class="file" data-file="${r.file}" data-side="${r.side}"><span class="badge ${f.status}">${f.status}</span>` +
       `<span class="name">${esc(base(f.path))}</span><span class="dir">${esc(where(f.path))}</span>` +
@@ -506,7 +585,8 @@
     const f = files[r.file];
     const fns = fnNames(r, 4);
     const tag = f.status === 'as-is' ? '' : `<span class="badge ${f.status}">${f.status}</span>`;
-    const what = fns.join(' · ') || (r.anonymous ? plural(r.anonymous, 'callback') : plural(size(r.lines), 'line'));
+    const what =
+      fns.join(' · ') || (r.anonymous ? plural(r.anonymous, 'callback') : plural(size(r.lines), 'line'));
     return `<button class="ctx" data-file="${r.file}" data-side="${r.side}" title="${esc(f.path)}">${tag}<span class="name">${esc(base(f.path))}</span><span class="fns">${esc(what)}</span></button>`;
   };
 
@@ -514,20 +594,23 @@
     const proc = processOf(side);
     const title = esc(proc.kind === 'browser' ? 'Browser' : proc.name);
     const { all, cards, context, routine, loaded } = laneFiles(step, side);
-    if (!all.length) return `<section class="lane"><h2>${title}</h2><p class="quiet">No code ran here.</p></section>`;
+    if (!all.length)
+      return `<section class="lane"><h2>${title}</h2><p class="quiet">No code ran here.</p></section>`;
     let html = `<section class="lane live"><h2>${title}</h2><div class="stack">`;
     html += cards.map(card).join('');
     if (context.length) {
       const head = context.slice(0, 8);
       const tail = context.slice(8);
       html += `<div>${cards.length ? '<p class="quiet" style="padding:6px 8px 2px">Unchanged code it passed through</p>' : ''}${head.map(ctxRow).join('')}`;
-      if (tail.length) html += `<details class="fold"><summary>${plural(tail.length, 'more file')}</summary>${tail.map(ctxRow).join('')}</details>`;
+      if (tail.length)
+        html += `<details class="fold"><summary>${plural(tail.length, 'more file')}</summary>${tail.map(ctxRow).join('')}</details>`;
       html += '</div>';
     }
     if (routine.length) {
       html += `<details class="fold"><summary>${plural(routine.length, 'file')} that run on nearly every ${proc.kind === 'browser' ? 'screen' : 'request'}</summary>${routine.map(ctxRow).join('')}</details>`;
     }
-    if (loaded > 0) html += `<p class="quiet" style="padding:0 8px">${plural(loaded, 'more module')} only loaded.</p>`;
+    if (loaded > 0)
+      html += `<p class="quiet" style="padding:0 8px">${plural(loaded, 'more module')} only loaded.</p>`;
     return html + '</div></section>';
   }
 
@@ -563,7 +646,9 @@
     const verb = { insert: 'inserted', update: 'changed', delete: 'deleted' };
     const appRan = step.ranFiles.some((r) => isServer(r.side));
     let html = '<section class="lane live"><h2>Database</h2><div class="stack">';
-    if (!appRan) html += '<p class="quiet">No recorded application code ran in this step, so something else wrote these: usually the test’s own setup.</p>';
+    if (!appRan)
+      html +=
+        '<p class="quiet">No recorded application code ran in this step, so something else wrote these: usually the test’s own setup.</p>';
     for (const g of groups) {
       html += `<div class="rows"><header><b>${esc(g.table)}</b><span class="op ${g.op}">${plural(g.rows.length, 'row')} ${verb[g.op]}</span></header>`;
       for (const row of g.rows.slice(0, 3)) {
@@ -579,7 +664,8 @@
             .join('') +
           '</dl>';
       }
-      if (g.rows.length > 3) html += `<p class="quiet" style="padding:6px 10px">and ${g.rows.length - 3} more</p>`;
+      if (g.rows.length > 3)
+        html += `<p class="quiet" style="padding:6px 10px">and ${g.rows.length - 3} more</p>`;
       html += '</div>';
     }
     return html + '</div></section>';
@@ -589,11 +675,17 @@
   function shown(effect) {
     const s = effect.show;
     if (!s) return effect.text ? `<div class="body">${esc(effect.text)}</div>` : '';
-    if (s.as === 'image' && typeof s.value === 'string') return `<div class="body"><img src="${esc(s.value)}" alt="${esc(effect.title)}"></div>`;
+    if (s.as === 'image' && typeof s.value === 'string')
+      return `<div class="body"><img src="${esc(s.value)}" alt="${esc(effect.title)}"></div>`;
     if (s.as === 'table' && Array.isArray(s.value)) {
       return (
         '<div class="body"><table>' +
-        s.value.map((row) => `<tr>${(Array.isArray(row) ? row : [row]).map((c) => `<td>${esc(show(c))}</td>`).join('')}</tr>`).join('') +
+        s.value
+          .map(
+            (row) =>
+              `<tr>${(Array.isArray(row) ? row : [row]).map((c) => `<td>${esc(show(c))}</td>`).join('')}</tr>`
+          )
+          .join('') +
         '</table></div>'
       );
     }
@@ -622,7 +714,12 @@
     else {
       const parts = [];
       if (t.lines) parts.push(`<b>${t.lines}</b> of the change’s lines ran`);
-      else if (step.ranFiles.length) parts.push(tour ? `Code ran in <b>${new Set(step.ranFiles.map((r) => r.file)).size}</b> files` : 'Only unchanged code ran');
+      else if (step.ranFiles.length)
+        parts.push(
+          tour
+            ? `Code ran in <b>${new Set(step.ranFiles.map((r) => r.file)).size}</b> files`
+            : 'Only unchanged code ran'
+        );
       if (t.writes) parts.push(`<b>${t.writes}</b> write ${t.writes === 1 ? 'request' : 'requests'}`);
       if (t.rows) parts.push(`<b>${t.rows}</b> ${t.rows === 1 ? 'row' : 'rows'} changed`);
       if (t.effects) parts.push(`<b>${t.effects}</b> other ${t.effects === 1 ? 'effect' : 'effects'}`);
@@ -702,7 +799,8 @@
     for (const r of entries) for (const n of setOf(r.lines)) stepLines.add(n);
     $('d-badge').className = `badge ${f.status}`;
     $('d-badge').textContent = f.status === 'as-is' ? 'unchanged' : f.status;
-    $('d-badge').style.cssText = f.status === 'as-is' ? 'border:1px solid var(--line);color:var(--ink-3)' : '';
+    $('d-badge').style.cssText =
+      f.status === 'as-is' ? 'border:1px solid var(--line);color:var(--ink-3)' : '';
     $('d-name').textContent = f.path;
     $('d-legend').innerHTML =
       (tour ? '' : '<span><i class="k-pr"></i>Written by the change</span>') +
@@ -767,7 +865,12 @@
     if (quietFiles.length || meta.otherChanged.length) {
       html +=
         '<h3>Changed, but outside what was recorded</h3><ul class="plainlist">' +
-        quietFiles.map((f) => `<li>${esc(f.path)} <span style="color:var(--ink-3)">(never loaded by a recorded process)</span></li>`).join('') +
+        quietFiles
+          .map(
+            (f) =>
+              `<li>${esc(f.path)} <span style="color:var(--ink-3)">(never loaded by a recorded process)</span></li>`
+          )
+          .join('') +
         meta.otherChanged.map((o) => `<li>${esc(o.path)}</li>`).join('') +
         '</ul>';
     }
@@ -776,7 +879,12 @@
 
   // ---------------------------------------------------------------- how
   function renderHow() {
-    const list = meta.processes.map((p) => `<li><code>${esc(p.name)}</code>: ${esc(p.kind)}, recorded by the <code>${esc(p.provider)}</code> provider</li>`).join('');
+    const list = meta.processes
+      .map(
+        (p) =>
+          `<li><code>${esc(p.name)}</code>: ${esc(p.kind)}, recorded by the <code>${esc(p.provider)}</code> provider</li>`
+      )
+      .join('');
     const problems = (meta.problems || []).length
       ? `<div class="problems"><h3>Problems during the recording</h3><ul>${meta.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>`
       : '';
@@ -803,7 +911,9 @@
   // -------------------------------------------------------------- wiring
   function render() {
     for (const view of ['replay', 'never-ran', 'how']) $(view).hidden = view !== state.view;
-    document.querySelectorAll('.tab').forEach((tab) => tab.setAttribute('aria-selected', tab.dataset.view === state.view));
+    document
+      .querySelectorAll('.tab')
+      .forEach((tab) => tab.setAttribute('aria-selected', tab.dataset.view === state.view));
     if (state.view === 'replay') {
       if (!scenarios.length) {
         $('steps').innerHTML = '';
@@ -845,7 +955,13 @@
     else if (el.dataset.stage) {
       state.stage = el.dataset.stage;
       renderStage();
-    } else if (el.dataset.seqmode || el.dataset.expand || el.dataset.unbox || el.dataset.collapse || el.dataset.morerows) {
+    } else if (
+      el.dataset.seqmode ||
+      el.dataset.expand ||
+      el.dataset.unbox ||
+      el.dataset.collapse ||
+      el.dataset.morerows
+    ) {
       const box = $('seq');
       const at = box ? [box.scrollLeft, box.scrollTop] : [0, 0];
       const ids = (el.dataset.expand || el.dataset.unbox || '').split(',').filter(Boolean).map(Number);
@@ -866,7 +982,8 @@
         after.scrollLeft = at[0];
         after.scrollTop = at[1];
       }
-    } else if (el.dataset.file) openFile(Number(el.dataset.file), el.dataset.side, Number(el.dataset.goto) || 0);
+    } else if (el.dataset.file)
+      openFile(Number(el.dataset.file), el.dataset.side, Number(el.dataset.goto) || 0);
     else if (el.dataset.line) {
       const row = $(`L${el.dataset.line}`);
       if (row) $('d-code').scrollTop = Math.max(0, row.offsetTop - 90);
@@ -874,7 +991,15 @@
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') return closeFile();
-    if (!$('drawer').hidden || state.view !== 'replay' || !scenarios.length || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (
+      !$('drawer').hidden ||
+      state.view !== 'replay' ||
+      !scenarios.length ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    )
+      return;
     if (event.key === 'ArrowRight') {
       event.preventDefault();
       go(state.step + 1);

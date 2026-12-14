@@ -13,7 +13,12 @@ export interface ChangeMap {
 }
 
 const git = (root: string, ...args: string[]): string =>
-  execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+  execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
 
 const attempt = (root: string, ...args: string[]): string => {
   try {
@@ -64,8 +69,12 @@ export function changesSince(root: string, base: string | null): ChangeMap {
   const branch = attempt(root, 'rev-parse', '--abbrev-ref', 'HEAD');
   if (!base) return { base: null, head, branch, status: new Map(), lines: new Map() };
   const from = attempt(root, 'merge-base', base, 'HEAD') || base;
-  const { status, lines } = parseDiff(git(root, 'diff', '--unified=0', '--no-color', '--no-ext-diff', from, '--'));
-  for (const file of attempt(root, 'ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean)) {
+  const { status, lines } = parseDiff(
+    git(root, 'diff', '--unified=0', '--no-color', '--no-ext-diff', from, '--')
+  );
+  for (const file of attempt(root, 'ls-files', '--others', '--exclude-standard')
+    .split('\n')
+    .filter(Boolean)) {
     status.set(file, 'new');
     lines.set(file, new Set([Infinity]));
   }
