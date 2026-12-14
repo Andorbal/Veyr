@@ -56,6 +56,7 @@ export class Recorder {
   private exploring = false;
   private actions: string[] = [];
   private lastActivity = 0;
+  private lastAction = 0;
   private closing: Promise<void> | null = null;
   private quietTimer: NodeJS.Timeout | null = null;
 
@@ -107,15 +108,20 @@ export class Recorder {
    * step ends, so a step is a burst: what the person did, and everything the
    * application did until it went quiet.
    */
-  async startExploring(title: string, quietMs = 400): Promise<void> {
+  async startExploring(title: string, quietMs = 400, longestMs = 2000): Promise<void> {
     await this.provider.ready;
     this.exploring = true;
     this.inScenario = true;
     this.depth = 0;
     await this.provider.startScenario(title);
     this.quietTimer = setInterval(() => {
-      const quiet = this.inFlight === 0 && Date.now() - this.lastActivity >= quietMs;
-      if (this.actions.length && quiet && !this.closing) void this.closeBurst();
+      if (!this.actions.length || this.inFlight > 0 || this.closing) return;
+      const now = Date.now();
+      // Some applications never go quiet (a clock, a poll). For those a step ends a
+      // while after the last thing the person did, once no request is in flight.
+      if (now - this.lastActivity >= quietMs || now - this.lastAction >= longestMs) {
+        void this.closeBurst();
+      }
     }, 100);
   }
 
@@ -123,7 +129,7 @@ export class Recorder {
   noteAction(title: string): void {
     if (!this.exploring || !this.inScenario) return;
     this.actions.push(title);
-    this.lastActivity = Date.now();
+    this.lastActivity = this.lastAction = Date.now();
   }
 
   private closeBurst(): Promise<void> {

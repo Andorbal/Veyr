@@ -107,11 +107,15 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
     headless: true,
     log: () => undefined,
     drive: async (page) => {
-      await page.waitForTimeout(1200);
+      // The page has a clock that ticks four times a second, so it never goes
+      // quiet: each step ends a while after the last thing the person did.
+      await page.waitForTimeout(2600);
       await page.getByLabel('Quantity of Green tea').fill('2');
-      await page.waitForTimeout(1200);
+      await page.waitForTimeout(600);
       await page.getByRole('button', { name: 'Buy Green tea' }).click();
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(2600);
+      await page.getByRole('button', { name: 'Buy Stoneware mug' }).click();
+      await page.waitForTimeout(600);
     },
   });
   const { meta, files, scenarios } = read('.veyr-check');
@@ -121,7 +125,11 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
   // click that follows are one burst, and one step.
   assert.deepEqual(
     scenarios[0].steps.map((step) => step.text),
-    ['open /', 'fill "Quantity of Green tea" with "2", then click "Buy Green tea"']
+    [
+      'open /',
+      'fill "Quantity of Green tea" with "2", then click "Buy Green tea"',
+      'click "Buy Stoneware mug"',
+    ]
   );
   const [open, buy] = scenarios[0].steps;
   for (const fn of ['app.js:buy', 'orders.ts:placeOrder']) {

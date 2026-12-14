@@ -127,7 +127,8 @@ veyr explore http://localhost:5173
 
 A browser opens (your project's own Playwright Chromium). Use the application, then close the
 window. There is no test to say where a step ends, so a step is a burst: what you did, plus
-everything the application did until it went quiet. Steps are named from what you did: `click
+everything the application did until it went quiet. A page that never goes quiet (a clock, a poll)
+gets its step closed two seconds after the last thing you did, once no request is in flight. Steps are named from what you did: `click
 "Save"`, `fill "Quantity" with "2", then click "Buy"`. A field reports its change when you leave it,
 so typing usually joins the click that follows. Values typed into password-like fields are not
 shown.

@@ -50,5 +50,11 @@ async function showProducts() {
   );
 }
 
+// A page that is never quite still, as real ones are.
+function tick() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+}
+setInterval(tick, 250);
+
 await showProducts();
 await showOrders();
