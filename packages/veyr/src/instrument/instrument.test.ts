@@ -78,4 +78,20 @@ describe('instrument', () => {
     expect(wrapped).toBe(0);
     expect(code).not.toContain('__veyrT');
   });
+
+  it('uses the name a function had before a minifier renamed it', () => {
+    // `function t(a){return a}` was `export function add(amount) {` on line 3 of the original.
+    const map = {
+      version: 3 as const,
+      sources: ['src/counter.js'],
+      names: ['add'],
+      // "function" -> line 3, column 0; the name `t` -> line 3, column 16, name 0.
+      mappings: 'AAEA,SAAgBA',
+    };
+    const { code } = instrument('function t(a){return a}', {
+      relOf: () => 'src/counter.js',
+      inputMap: map,
+    });
+    expect(code).toContain('"src/counter.js|3-3|add"');
+  });
 });

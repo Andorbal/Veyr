@@ -156,6 +156,9 @@ The full guide is [docs/providers.md](docs/providers.md); the wire format is
 - Generators, getters, setters and constructors are not wrapped, so they do not appear as calls
   (their lines still count as run).
 - Line counters in the browser need Chromium. Other browsers still report calls.
+- A production bundle drops unused code before Veyr can see it, so a function the bundler removed
+  cannot be listed as never run. Record against a dev build where you can. Minified bundles are
+  fine otherwise: names and lines come from the source map.
 - Parallel workers are not supported: steps from two tests would interleave.
 - Recording is slower than a plain run (about four times on the project it was built for).
 

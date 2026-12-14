@@ -92,16 +92,22 @@ const textOf = (node: ts.Node | undefined): string =>
  * carries, "(post callback)" for an argument of `x.post(...)`, or "outer()"
  * for a function that `outer` returns.
  */
-function nameOf(node: Wrappable, parent: ts.Node | undefined, enclosing: string): string {
+function nameOf(
+  node: Wrappable,
+  parent: ts.Node | undefined,
+  enclosing: string,
+  original: (name: ts.Node) => string | null
+): string {
+  // A minifier renames `add` to `t`; the source map remembers what it was called.
   const own = textOf(node.name);
-  if (own) return own;
+  if (own) return (node.name && original(node.name)) ?? own;
   if (!parent) return '';
   if (
     ts.isVariableDeclaration(parent) ||
     ts.isPropertyAssignment(parent) ||
     ts.isPropertyDeclaration(parent)
   ) {
-    return textOf(parent.name);
+    return original(parent.name) ?? textOf(parent.name);
   }
   if (ts.isCallExpression(parent)) {
     const callee = parent.expression;
@@ -126,6 +132,7 @@ interface Place {
 
 function transformer(
   placeOf: (node: ts.Node) => Place | null,
+  originalName: (name: ts.Node) => string | null,
   count: { wrapped: number }
 ): ts.TransformerFactory<ts.SourceFile> {
   return (context) => {
@@ -137,7 +144,7 @@ function transformer(
         const place = placeOf(node);
         if (place) {
           const async = isAsync(node);
-          const name = nameOf(node, parent, enclosing);
+          const name = nameOf(node, parent, enclosing, originalName);
           const plain = name && !name.startsWith('(') ? name.replace(/\(\)$/, '') : enclosing;
           const visited = ts.visitEachChild(node, (child) => visit(child, node, async, plain), context);
           const label = `${place.rel}|${place.start}-${place.end}|${name}`;
@@ -290,8 +297,15 @@ export function instrument(code: string, options: InstrumentOptions): Instrument
     return { rel, start: start.line, end };
   };
 
+  const originalName = (name: ts.Node): string | null => {
+    if (!tracer || !sourceFile) return null;
+    const { line, character } = sourceFile.getLineAndCharacterOfPosition(name.getStart(sourceFile));
+    const found = originalPositionFor(tracer, { line: line + 1, column: character }).name;
+    return found && /^[A-Za-z_$][\w$]*$/.test(found) ? found : null;
+  };
+
   const count = { wrapped: 0 };
-  const base = transformer(placeOf, count);
+  const base = transformer(placeOf, originalName, count);
   const out = ts.transpileModule(source, {
     fileName: options.typescript ? 'module.ts' : 'module.js',
     reportDiagnostics: false,
