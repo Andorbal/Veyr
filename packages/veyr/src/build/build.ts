@@ -4,7 +4,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   linesOf,
   rangesOf,
@@ -377,7 +376,7 @@ export function buildSite(options: BuildOptions): BuildSummary {
     path.join(options.site, 'data.js'),
     `window.VEYR_DATA = [\n${records.map((r) => JSON.stringify(r).replace(/<\/script/gi, '<\\/script')).join(',\n')}\n];\n`
   );
-  const viewer = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'viewer');
+  const viewer = path.join(__dirname, '..', 'viewer');
   for (const name of fs.readdirSync(viewer))
     fs.copyFileSync(path.join(viewer, name), path.join(options.site, name));
 

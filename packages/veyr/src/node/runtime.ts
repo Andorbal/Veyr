@@ -57,7 +57,13 @@ function processName(root: string): string {
 
 export function activate(root: string): void {
   if (provider) return;
-  const connection = connect({ provider: 'node', process: processName(root), kind: 'server' });
+  // A test runner's worker that imports application code is not the application.
+  const runner = process.env.TEST_WORKER_INDEX !== undefined || process.env.VITEST !== undefined;
+  const connection = connect({
+    provider: 'node',
+    process: runner ? 'tests' : processName(root),
+    kind: runner ? 'runner' : 'server',
+  });
   provider = connection;
   const now = connection.now;
 

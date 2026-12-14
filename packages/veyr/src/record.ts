@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { buildSite, type BuildSummary } from './build/build.js';
 import { startCollector, type Observer } from './collector/collector.js';
 import { loadConfig, sourceFilter, type ProcessConfig } from './config.js';
@@ -26,7 +26,7 @@ export interface RecordResult {
   page: string;
 }
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+const here = __dirname;
 
 export function repoRoot(cwd: string): string {
   try {

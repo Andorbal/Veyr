@@ -2,9 +2,14 @@
  * Wraps a project's own copy of @playwright/test so that, while Veyr is
  * recording, every test reports itself as a scenario and its steps as steps.
  * register.ts sends a project's `import … from '@playwright/test'` here.
+ *
+ * Like everything Veyr loads inside someone else's process, this compiles to
+ * CommonJS: a test suite may reach Playwright through any mix of `import` and
+ * `require`, and CommonJS is the one form both can load synchronously.
  */
 import type { APIRequestContext, BrowserContext, TestInfo } from '@playwright/test';
-import { callerLocation, recorder, type Location } from './recorder.js';
+import { callerLocation, type Location } from './location.js';
+import type { Recorder } from './recorder.js';
 
 type Step = (
   title: string,
@@ -23,6 +28,14 @@ interface PlaywrightModule {
   mergeTests?: (...tests: TestLike[]) => TestLike;
   [name: string]: unknown;
 }
+
+/** The recorder and its dependencies are only loaded when a test actually runs. */
+let shared: Recorder | null = null;
+const recorder = (): Recorder => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  shared ??= (require('./recorder.js') as typeof import('./recorder.js')).recorder();
+  return shared;
+};
 
 const wrapped = new WeakMap<object, PlaywrightModule>();
 
@@ -74,7 +87,7 @@ export function wrap(real: PlaywrightModule): PlaywrightModule {
             await rec.endScenario(testInfo);
           }
         },
-        { auto: true },
+        { auto: true, box: true },
       ],
       // A browser context is recorded from the moment a test asks for one.
       context: async (

@@ -5,8 +5,8 @@
  * not to run recorded code (a package manager, a test runner, a bundler). It
  * only installs a load hook; everything else waits for the first recorded file.
  */
-import { readFileSync } from 'node:fs';
-import { createRequire, registerHooks } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_SOURCES, sourceMatcher, type SourceFilter } from '../glob.js';
@@ -25,7 +25,6 @@ if (root && collector && typeof registerHooks === 'function') {
   }
   const wanted = sourceMatcher(filter);
   const prefix = root.endsWith(path.sep) ? root : root + path.sep;
-  const require = createRequire(import.meta.url);
   let runtime: Runtime | null = null;
   let failed = 0;
 
@@ -35,20 +34,59 @@ if (root && collector && typeof registerHooks === 'function') {
   // that reports scenarios and steps. No test file changes.
   const shim = process.env.VEYR_PLAYWRIGHT;
   const VIRTUAL = 'veyr-playwright:';
+  const debug = (message: string): void => {
+    if (process.env.VEYR_DEBUG) console.error(`[veyr ${process.pid}] ${message}`);
+  };
+  const ours = shim ? new URL('..', shim).href : '';
+  /** The entry file of @playwright/test (or playwright/test), however it was asked for. */
+  const PLAYWRIGHT_ENTRY = /\/node_modules\/(@playwright\/test\/index|playwright\/test)\.(js|mjs)$/;
   const isPlaywrightItself = (parent: string | undefined): boolean =>
     !parent ||
-    /\/node_modules\/(playwright|playwright-core|@playwright\/test)\//.test(parent) ||
-    (shim !== undefined && parent.startsWith(shim.slice(0, shim.lastIndexOf('/'))));
+    parent.startsWith(VIRTUAL) ||
+    parent.startsWith(ours) ||
+    /\/node_modules\/(playwright|playwright-core|@playwright\/test)\//.test(parent);
+
+  /** What Node would call a .js file: its nearest package.json decides. */
+  const types = new Map<string, 'module' | 'commonjs'>();
+  const formatOf = (file: string): 'module' | 'commonjs' => {
+    if (file.endsWith('.mjs')) return 'module';
+    if (file.endsWith('.cjs')) return 'commonjs';
+    const start = path.dirname(file);
+    let dir = start;
+    let found: 'module' | 'commonjs' = 'commonjs';
+    for (;;) {
+      const known = types.get(dir);
+      if (known) {
+        found = known;
+        break;
+      }
+      const manifest = path.join(dir, 'package.json');
+      if (existsSync(manifest)) {
+        try {
+          const type = (JSON.parse(readFileSync(manifest, 'utf8')) as { type?: string }).type;
+          found = type === 'module' ? 'module' : 'commonjs';
+        } catch {
+          /* unreadable: Node's default */
+        }
+        break;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    types.set(start, found);
+    return found;
+  };
 
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (!shim || (specifier !== '@playwright/test' && specifier !== 'playwright/test')) {
-        return nextResolve(specifier, context);
-      }
-      if (isPlaywrightItself(context.parentURL)) return nextResolve(specifier, context);
       const real = nextResolve(specifier, context);
-      if (!real.url.startsWith('file://')) return real;
-      if (context.conditions.includes('import')) {
+      // Decided on the file reached, not on the text of the import: a
+      // CommonJS package loaded through `import` has its `require` calls
+      // resolved to file URLs before a hook sees them.
+      if (!shim || !PLAYWRIGHT_ENTRY.test(real.url) || isPlaywrightItself(context.parentURL)) return real;
+      debug(`${specifier} from ${context.parentURL} -> wrapped ${real.url}`);
+      if (real.url.endsWith('.mjs')) {
         return { url: `${VIRTUAL}${encodeURIComponent(real.url)}`, format: 'module', shortCircuit: true };
       }
       (globalThis as { __veyrRealPlaywright?: string }).__veyrRealPlaywright = fileURLToPath(real.url);
@@ -73,6 +111,7 @@ if (root && collector && typeof registerHooks === 'function') {
           'errors',
         ];
         try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
           const twin = require(fileURLToPath(real).replace(/\.mjs$/, '.js')) as Record<string, unknown>;
           names = Object.keys(twin);
         } catch {
@@ -84,8 +123,8 @@ if (root && collector && typeof registerHooks === 'function') {
           shortCircuit: true,
           source:
             `import * as real from ${JSON.stringify(real)};\n` +
-            `import { wrap } from ${JSON.stringify(shim)};\n` +
-            'const wrapped = wrap(real.default ?? real);\n' +
+            `import shim from ${JSON.stringify(shim)};\n` +
+            'const wrapped = shim.wrap(real.default ?? real);\n' +
             'export default wrapped;\n' +
             `export const { ${exported.join(', ')} } = wrapped;\n`,
         };
@@ -95,20 +134,14 @@ if (root && collector && typeof registerHooks === 'function') {
         result = nextLoad(url, context);
       } catch (error) {
         // Node (seen in 24.10): when another tool has registered asynchronous
-        // loader hooks, a CommonJS file reached by `import` comes back with no
+        // loader hooks, a JavaScript file can come back from them with no
         // source, and the synchronous chain refuses that. Read it ourselves.
         const code = (error as { code?: string }).code;
-        if (
-          code !== 'ERR_INVALID_RETURN_PROPERTY_VALUE' ||
-          !/^file:.*\.c?js$/.test(url.split('?')[0] as string)
-        ) {
-          throw error;
-        }
-        return {
-          format: 'commonjs',
-          shortCircuit: true,
-          source: readFileSync(fileURLToPath(url.split('?')[0] as string)),
-        };
+        const plain = url.split('?')[0] as string;
+        if (code !== 'ERR_INVALID_RETURN_PROPERTY_VALUE' || !/^file:.*\.[cm]?js$/.test(plain)) throw error;
+        const file = fileURLToPath(plain);
+        debug(`read ${file} directly as ${formatOf(file)}`);
+        return { format: formatOf(file), shortCircuit: true, source: readFileSync(file) };
       }
       if (!url.startsWith('file://') || result.source == null) return result;
       const format = result.format ?? '';
@@ -123,6 +156,7 @@ if (root && collector && typeof registerHooks === 'function') {
       const rel = file.slice(prefix.length).split(path.sep).join('/');
       if (!wanted(rel)) return result;
       try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         runtime ??= require('./runtime.js') as Runtime;
         runtime.activate(root);
         const source =

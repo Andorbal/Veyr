@@ -5,7 +5,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type {
   APIResponse,
   BrowserContext,
@@ -21,33 +20,14 @@ import { CoverageMapper, type ScriptCoverage } from '../coverage/lines.js';
 import { DEFAULT_SOURCES, sourceMatcher, type SourceFilter } from '../glob.js';
 import { inlineMapOf, instrument, withInlineMap, type RawMap } from '../instrument/instrument.js';
 import { SourceLocator } from './sources.js';
+import { featureStep, isHookStep } from './bdd.js';
+import { callerLocation, type Location } from './location.js';
 
 type BrowserEvent = [id: string, label: string, parent: string | 0, t: number];
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-// Playwright maps stack frames through source maps, so a frame of ours may name src/ or dist/.
-const PACKAGE_ROOT = path.resolve(here, '../..') + path.sep;
+const here = __dirname;
 const SKIP_SCRIPT = /\/node_modules\/|\/@vite\/|\/@id\/|\/@react-refresh|[?&]type=style|\.css(\?|$)/;
 const SECRET = /pass|secret|token|card|cvv|ssn/i;
-
-export interface Location {
-  file: string;
-  line: number;
-}
-
-/** The first stack frame that is the project's own code. */
-export function callerLocation(): Location | undefined {
-  const stack = new Error().stack?.split('\n') ?? [];
-  for (const frame of stack.slice(1)) {
-    const match = frame.match(/\(?((?:file:\/\/)?\/[^():]+|[A-Za-z]:\\[^():]+):(\d+):\d+\)?$/);
-    if (!match?.[1]) continue;
-    const file = match[1].startsWith('file://') ? fileURLToPath(match[1]) : match[1];
-    if (file.startsWith(PACKAGE_ROOT) || /[\\/]node_modules[\\/]/.test(file) || file.startsWith('node:'))
-      continue;
-    return { file, line: Number(match[2]) };
-  }
-  return undefined;
-}
 
 export class Recorder {
   readonly provider: Provider;
@@ -65,6 +45,7 @@ export class Recorder {
   private tracer: string;
   private attached = new WeakSet<BrowserContext>();
   private sessions = new Map<Page, CDPSession>();
+  private configDir = process.cwd();
   private page: Page | null = null;
   private inFlight = 0;
   private bodyReads: Promise<void>[] = [];
@@ -100,6 +81,8 @@ export class Recorder {
 
   async startScenario(testInfo: TestInfo): Promise<void> {
     await this.provider.ready;
+    const { configFile, rootDir } = testInfo.config;
+    this.configDir = configFile ? path.dirname(configFile) : rootDir;
     this.inScenario = true;
     this.depth = 0;
     await this.provider.startScenario(testInfo.title, { file: this.rel(testInfo.file), line: testInfo.line });
@@ -115,7 +98,8 @@ export class Recorder {
 
   /** Run `body` as one recorded step, unless it is already inside one. */
   async asStep<T>(title: string, location: Location | undefined, body: () => Promise<T>): Promise<T> {
-    if (!this.inScenario || this.depth > 0 || this.internal > 0) {
+    // A hook's work is setup: it is filed with the step that follows it.
+    if (!this.inScenario || this.depth > 0 || this.internal > 0 || isHookStep(title)) {
       this.depth++;
       try {
         return await body();
@@ -124,7 +108,11 @@ export class Recorder {
       }
     }
     this.depth++;
-    this.provider.startStep(title, { source: this.source(location) });
+    const feature = featureStep(location, this.configDir);
+    this.provider.startStep(title, {
+      source: this.source(feature?.source ?? location),
+      ...(feature?.group ? { group: feature.group } : {}),
+    });
     try {
       return await body();
     } finally {

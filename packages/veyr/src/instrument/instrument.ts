@@ -12,16 +12,17 @@
  * compiler's or bundler's output), or TypeScript with no map. Output keeps
  * the mapping to the original intact.
  */
-import remappingModule from '@jridgewell/remapping';
 import { TraceMap, originalPositionFor, type EncodedSourceMap } from '@jridgewell/trace-mapping';
 import ts from 'typescript';
 
-type Remapping = typeof import('@jridgewell/remapping').default;
-const remapping: Remapping =
-  (remappingModule as unknown as { default?: Remapping }).default ??
-  (remappingModule as unknown as Remapping);
-
 export type RawMap = EncodedSourceMap;
+
+// Loaded with a plain require: the package's CommonJS type file does not parse
+// (remapping 2.3.5), and its export differs between its two builds.
+type Remapping = (input: RawMap, loader: (file: string) => RawMap | null) => RawMap;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const loaded = require('@jridgewell/remapping') as Remapping | { default: Remapping };
+const remapping: Remapping = typeof loaded === 'function' ? loaded : loaded.default;
 
 export interface InstrumentOptions {
   /**
@@ -318,11 +319,6 @@ export function instrument(code: string, options: InstrumentOptions): Instrument
   const outCode = out.outputText.replace(MAP_COMMENT, '');
   const stepMap = JSON.parse(out.sourceMapText ?? '{}') as RawMap;
   const first = stepMap.sources?.[0];
-  const map =
-    tracer && inputMap
-      ? (remapping(stepMap as never, (file) =>
-          file === first ? (inputMap as never) : null
-        ) as unknown as RawMap)
-      : stepMap;
+  const map = tracer && inputMap ? remapping(stepMap, (file) => (file === first ? inputMap : null)) : stepMap;
   return { code: outCode, map, wrapped: count.wrapped };
 }

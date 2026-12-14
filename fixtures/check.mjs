@@ -56,13 +56,14 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
 {
   const { meta, files, scenarios } = record(['--config', 'veyr.playwright.json'], '.veyr-check');
   assert.deepEqual(meta.problems, []);
-  assert.deepEqual(meta.processes.map((p) => p.kind).sort(), ['browser', 'server']);
+  assert.deepEqual([...new Set(meta.processes.map((p) => p.kind))].sort(), ['browser', 'runner', 'server']);
   assert.deepEqual(
     scenarios.map((sc) => [sc.title, sc.status, sc.steps.length]),
     [
       ['a customer buys tea', 'passed', 3],
       ['the last mug cannot be bought twice', 'passed', 3],
       ['the API refuses a quantity of zero', 'passed', 1],
+      ['the price list is readable without a browser', 'passed', 1],
     ]
   );
   const click = scenarios[0].steps[2];

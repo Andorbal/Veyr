@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "Record an application while its scenarios run, and see step by step what the code did.",
   "license": "MIT",
-  "type": "module",
+  "type": "commonjs",
   "bin": {
     "veyr": "./dist/cli.js"
   },
@@ -23,7 +23,7 @@
     "node": ">=22.15"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json && node scripts/copy-assets.mjs",
     "type-check": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

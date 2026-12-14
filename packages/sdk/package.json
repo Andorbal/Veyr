@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "description": "Write a Veyr provider: send steps, calls and effects to a Veyr recording.",
   "license": "MIT",
-  "type": "module",
+  "type": "commonjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -19,7 +19,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "type-check": "tsc -p tsconfig.json --noEmit"
   }
 }
