@@ -4,16 +4,27 @@ import path from 'node:path';
 import { validateEvent } from '@veyr/sdk';
 import { buildSite } from './build/build.js';
 import { loadConfig, sourceFilter } from './config.js';
+import { explore } from './explore.js';
+import { init } from './init.js';
 import { checkProvider } from './provider-check.js';
 import { record, repoRoot } from './record.js';
 
 const HELP = `veyr: record an application while its scenarios run, and see what the code did.
+
+  veyr init
+      Look at this project and write a first veyr.config.json.
 
   veyr record [--base <ref>] [--config <file>] [--out <dir>] [-- <command>]
       Run the scenarios and build the page. <command> is whatever runs them
       (for example: npx playwright test); it overrides steps.run in the config.
       With --base, lines changed since that git ref are marked, and changed
       lines that no step ran are listed. Without it you get a tour.
+
+  veyr explore <url> [--title <text>] [--base <ref>] [--config <file>] [--out <dir>]
+      Record a session you click through. Opens a browser on <url> (with your
+      project's own Playwright); use the application, then close the window.
+      Each thing you do, and what the application did until it went quiet,
+      becomes a step.
 
   veyr build [--base <ref>] [--config <file>] [--out <dir>]
       Rebuild the page from the last recording, for example with another --base.
@@ -101,6 +112,30 @@ async function main(): Promise<number> {
       base,
       out: args.flags.get('out'),
       command: args.rest,
+    });
+    report(result.summary, base);
+    console.log(`\nPage: ${result.page}`);
+    return result.exitCode;
+  }
+  if (command === 'init') {
+    const result = init(cwd);
+    if (result.written) console.log(`Wrote ${result.file}`);
+    for (const note of result.notes) console.log(`- ${note}`);
+    return 0;
+  }
+  if (command === 'explore') {
+    const url = args.positional[0];
+    if (!url) {
+      console.error('veyr explore <url>   for example: veyr explore http://localhost:5173');
+      return 1;
+    }
+    const result = await explore({
+      cwd,
+      url,
+      title: args.flags.get('title'),
+      config: args.flags.get('config'),
+      base,
+      out: args.flags.get('out'),
     });
     report(result.summary, base);
     console.log(`\nPage: ${result.page}`);

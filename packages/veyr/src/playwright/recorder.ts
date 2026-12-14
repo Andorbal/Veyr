@@ -52,6 +52,12 @@ export class Recorder {
   private frameCount = 0;
   private instrumented = new Map<string, { text: string; body: string | null }>();
   private patchedProtos = new WeakSet<object>();
+  /** Explore mode: a person is clicking, and steps are cut where the app goes quiet. */
+  private exploring = false;
+  private actions: string[] = [];
+  private lastActivity = 0;
+  private closing: Promise<void> | null = null;
+  private quietTimer: NodeJS.Timeout | null = null;
 
   constructor() {
     let filter: SourceFilter = DEFAULT_SOURCES;
@@ -91,6 +97,56 @@ export class Recorder {
   async endScenario(testInfo: TestInfo): Promise<void> {
     this.inScenario = false;
     await this.provider.endScenario(testInfo.status ?? 'unknown');
+    this.page = null;
+  }
+
+  // -------------------------------------------------------------- explore
+
+  /**
+   * Begin a session a person clicks through. There is no test to say where a
+   * step ends, so a step is a burst: what the person did, and everything the
+   * application did until it went quiet.
+   */
+  async startExploring(title: string, quietMs = 400): Promise<void> {
+    await this.provider.ready;
+    this.exploring = true;
+    this.inScenario = true;
+    this.depth = 0;
+    await this.provider.startScenario(title);
+    this.quietTimer = setInterval(() => {
+      const quiet = this.inFlight === 0 && Date.now() - this.lastActivity >= quietMs;
+      if (this.actions.length && quiet && !this.closing) void this.closeBurst();
+    }, 100);
+  }
+
+  /** Something the person did, in words: "click Save". */
+  noteAction(title: string): void {
+    if (!this.exploring || !this.inScenario) return;
+    this.actions.push(title);
+    this.lastActivity = Date.now();
+  }
+
+  private closeBurst(): Promise<void> {
+    if (this.closing) return this.closing;
+    const actions = this.actions.splice(0);
+    if (!actions.length) return Promise.resolve();
+    const shown = actions.slice(0, 3).join(', then ');
+    const more = actions.length > 3 ? ` (+${actions.length - 3} more)` : '';
+    // Events are filed by when a step closes, so the step can be named once it is over.
+    this.provider.startStep(shown + more);
+    this.closing = this.endStep().finally(() => {
+      this.closing = null;
+    });
+    return this.closing;
+  }
+
+  async stopExploring(): Promise<void> {
+    if (this.quietTimer) clearInterval(this.quietTimer);
+    await this.closing;
+    await this.closeBurst();
+    this.inScenario = false;
+    this.exploring = false;
+    await this.provider.endScenario('explored');
     this.page = null;
   }
 
@@ -165,6 +221,15 @@ export class Recorder {
         this.onBrowserEvents(batch)
       );
       await context.addInitScript({ content: this.tracer });
+      if (this.exploring) {
+        await context.exposeBinding('__veyrAction', (source, title: string) => {
+          if (source.page) this.page = source.page;
+          this.noteAction(String(title).slice(0, 160));
+        });
+        await context.addInitScript({
+          content: fs.readFileSync(path.join(here, 'action-reporter.js'), 'utf8'),
+        });
+      }
       const counted = (request: Request): boolean => ['fetch', 'xhr'].includes(request.resourceType());
       context.on('request', (request) => {
         if (counted(request)) this.inFlight++;
@@ -192,7 +257,8 @@ export class Recorder {
       this.sessions.delete(page);
       if (this.page === page) this.page = null;
     });
-    this.patchActions(page);
+    // A test's actions are steps. A person's actions are reported by the page itself.
+    if (!this.exploring) this.patchActions(page);
     try {
       // V8's line counters: Chromium only. Other browsers still report calls.
       const session = await page.context().newCDPSession(page);
@@ -205,6 +271,7 @@ export class Recorder {
   }
 
   private onBrowserEvents(batch: BrowserEvent[]): void {
+    this.lastActivity = Date.now();
     for (const [id, label, parent, t] of batch) {
       if (label.startsWith('\u0001')) {
         const [method = 'GET', url = ''] = label.slice(1).split(' ');

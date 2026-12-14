@@ -26,6 +26,10 @@ const browserGlobals = {
   Headers: 'readonly',
   setTimeout: 'readonly',
   addEventListener: 'readonly',
+  Element: 'readonly',
+  HTMLInputElement: 'readonly',
+  HTMLTextAreaElement: 'readonly',
+  HTMLSelectElement: 'readonly',
 };
 
 export default tseslint.config(
@@ -49,6 +53,7 @@ export default tseslint.config(
     files: [
       'packages/veyr/src/viewer/**/*.js',
       'packages/veyr/src/playwright/browser-tracer.js',
+      'packages/veyr/src/playwright/action-reporter.js',
       'fixtures/*/web/**/*.js',
     ],
     languageOptions: { globals: browserGlobals },

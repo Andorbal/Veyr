@@ -14,9 +14,11 @@ It is for two jobs:
 The page it builds is a folder of static files. It opens from disk, needs no server, and loads
 nothing from the network.
 
-> **Status: early.** TypeScript and JavaScript on Node work today, with Playwright and
-> playwright-bdd as step sources. .NET is planned (see [docs/plan.md](docs/plan.md)). Nothing is
-> published to npm yet; run it from this repository.
+> **Status: early.** TypeScript and JavaScript on Node work today, with Playwright tests,
+> playwright-bdd features, or a session you click through as the source of steps. A .NET recorder
+> exists as a working spike on modern .NET ([docs/dotnet-spike.md](docs/dotnet-spike.md)); it is not
+> wired into `veyr record` yet and is untested on .NET Framework. Nothing is published to npm yet;
+> run it from this repository.
 
 ## Try it
 
@@ -59,7 +61,7 @@ A **provider** is anything that reports what happened. There are three roles:
 
 | Role        | Reports                                          | Built in                                       |
 | ----------- | ------------------------------------------------ | ---------------------------------------------- |
-| Step source | where each scenario and step starts and ends     | Playwright tests, playwright-bdd, the SDK      |
+| Step source | where each scenario and step starts and ends     | Playwright tests, playwright-bdd, `veyr explore` |
 | Recorder    | calls, requests, lines that ran, in one process  | Node, the browser (through Playwright)         |
 | Observer    | something outside the code: rows, files, a queue | PostgreSQL rows, `effect()` from your own code |
 
@@ -106,14 +108,29 @@ Everything is optional. `veyr.config.json`, next to where you run the command:
 ## Commands
 
 ```
+veyr init                                                       write a first veyr.config.json
 veyr record [--base <ref>] [--config <file>] [--out <dir>] [-- <command>]
+veyr explore <url> [--title <text>] [--base <ref>]              record a session you click through
 veyr build  [--base <ref>] [--config <file>] [--out <dir>]     rebuild the page from the last recording
 veyr show   [--out <dir>]                                       print where the page is
 veyr validate <file.jsonl | recording dir>                      check events against the format
 veyr provider check [--steps <n>] [--during <command>] -- <command>
 ```
 
-Veyr never opens a browser window for you. It prints the path.
+Veyr never opens the finished page for you. It prints the path.
+
+### No tests? Click through it
+
+```bash
+veyr explore http://localhost:5173
+```
+
+A browser opens (your project's own Playwright Chromium). Use the application, then close the
+window. There is no test to say where a step ends, so a step is a burst: what you did, plus
+everything the application did until it went quiet. Steps are named from what you did: `click
+"Save"`, `fill "Quantity" with "2", then click "Buy"`. A field reports its change when you leave it,
+so typing usually joins the click that follows. Values typed into password-like fields are not
+shown.
 
 ## When your app does something Veyr cannot see
 
@@ -161,7 +178,8 @@ pnpm check        # format, lint, types, build, unit tests, and an end-to-end re
 | `packages/veyr`            | the collector, the Node and Playwright recorders, the builder, the page, the command line |
 | `fixtures/shop`            | a small app recorded by `pnpm test:fixtures`                                              |
 | `examples/custom-provider` | two custom providers, in JavaScript and Python                                            |
-| `docs/`                    | the plan, the provider guide, the format                                                  |
+| `recorders/dotnet`         | the .NET recorder spike: weaver, runtime, startup hook, and its own checks                |
+| `docs/`                    | the plan, the provider guide, the format, the .NET findings                               |
 
 Everything Veyr loads inside another project's process is compiled to CommonJS, because a test
 runner may reach it through any mix of `import` and `require`.

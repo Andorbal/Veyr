@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -14,6 +15,9 @@ const shop = path.join(here, 'shop');
 
 function record(args, out) {
   execFileSync(process.execPath, [cli, 'record', '--out', out, ...args], { cwd: shop, stdio: 'pipe' });
+  return read(out);
+}
+function read(out) {
   const sandbox = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(shop, out, 'site', 'data.js'), 'utf8'), sandbox);
   // Through JSON, so the values belong to this realm and compare with deepEqual.
@@ -90,6 +94,41 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
   const when = scenarios[1].steps[1];
   assert.deepEqual([when.keyword, when.text], ['When', 'the customer asks for 3 mugs']);
   assert.equal(scenarios[2].steps[0].calls[0].status, 400);
+}
+
+// 3. A session clicked through by hand. Here a script stands in for the hand:
+//    it performs real clicks and typing, and waits as a person would.
+{
+  const { explore } = createRequire(import.meta.url)('../packages/veyr/dist/explore.js');
+  await explore({
+    cwd: shop,
+    url: 'http://127.0.0.1:4310/',
+    out: '.veyr-check',
+    headless: true,
+    log: () => undefined,
+    drive: async (page) => {
+      await page.waitForTimeout(1200);
+      await page.getByLabel('Quantity of Green tea').fill('2');
+      await page.waitForTimeout(1200);
+      await page.getByRole('button', { name: 'Buy Green tea' }).click();
+      await page.waitForTimeout(1500);
+    },
+  });
+  const { meta, files, scenarios } = read('.veyr-check');
+  assert.deepEqual(meta.problems, []);
+  assert.equal(scenarios.length, 1);
+  // A field reports its change when the person leaves it, so typing and the
+  // click that follows are one burst, and one step.
+  assert.deepEqual(
+    scenarios[0].steps.map((step) => step.text),
+    ['open /', 'fill "Quantity of Green tea" with "2", then click "Buy Green tea"']
+  );
+  const [open, buy] = scenarios[0].steps;
+  for (const fn of ['app.js:buy', 'orders.ts:placeOrder']) {
+    assert.ok(names(buy, files).includes(fn), `${fn} should have run on the click`);
+  }
+  assert.ok(buy.frames.length >= 1, 'the click has a screen');
+  assert.ok(!names(open, files).includes('orders.ts:placeOrder'), 'opening the page places no order');
 }
 
 fs.rmSync(path.join(shop, '.veyr-check'), { recursive: true, force: true });

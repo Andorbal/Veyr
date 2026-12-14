@@ -16,6 +16,11 @@ export interface RecordOptions {
   out?: string;
   /** The command that runs the scenarios, overriding the config's `steps.run`. */
   command?: string[];
+  /**
+   * Runs the scenarios in place of a command: called with the environment a
+   * command would have been given, resolves with an exit code.
+   */
+  drive?: (env: NodeJS.ProcessEnv) => Promise<number>;
   log?: (line: string) => void;
 }
 
@@ -83,7 +88,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   fs.rmSync(recording, { recursive: true, force: true });
 
   const command = options.command?.length ? options.command.join(' ') : config.steps?.run;
-  if (!command) {
+  if (!command && !options.drive) {
     throw new Error(
       'Nothing to run. Give the command that runs your scenarios after "--", or set steps.run in veyr.config.json.'
     );
@@ -147,17 +152,21 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
         );
       }
     }
-    log(`veyr: recording: ${command}`);
-    exitCode = await new Promise<number>((resolve) => {
-      const child = spawn(command, {
-        cwd: path.resolve(configDir, config.steps?.cwd ?? '.'),
-        env: { ...env, ...config.steps?.env },
-        shell: true,
-        stdio: 'inherit',
+    if (options.drive) {
+      exitCode = await options.drive(env);
+    } else {
+      log(`veyr: recording: ${command}`);
+      exitCode = await new Promise<number>((resolve) => {
+        const child = spawn(command as string, {
+          cwd: path.resolve(configDir, config.steps?.cwd ?? '.'),
+          env: { ...env, ...config.steps?.env },
+          shell: true,
+          stdio: 'inherit',
+        });
+        child.on('exit', (code) => resolve(code ?? 1));
+        child.on('error', () => resolve(1));
       });
-      child.on('exit', (code) => resolve(code ?? 1));
-      child.on('error', () => resolve(1));
-    });
+    }
   } finally {
     const meta = await collector.stop().catch(() => null);
     await Promise.all(started.map(stop));

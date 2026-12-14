@@ -6,6 +6,7 @@
     "src/**/*.test.ts",
     "src/viewer/**",
     "src/playwright/browser-tracer.js",
+    "src/playwright/action-reporter.js",
     "src/playwright/entry.cjs"
   ]
 }
