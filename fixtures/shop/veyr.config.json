@@ -1,0 +1,6 @@
+{
+  "processes": {
+    "shop": { "run": "node src/server.ts", "ready": "http://127.0.0.1:4310/api/products" }
+  },
+  "steps": { "run": "node scenarios.mjs" }
+}

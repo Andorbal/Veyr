@@ -1,0 +1,189 @@
+# Veyr: plan
+
+Veyr (said "vair"; from sur**vey**o**r** and **ver**ifier) records an application while its scenarios
+run and shows, step by step, what the code did: the screen, the requests, the call chain, the SQL,
+the rows changed, and the changed lines that never ran. Pointed at a pull request it is a review
+tool; pointed at `main` with no diff it is a tour of the codebase.
+
+This plan turns a prototype, built inside a private application's repository, into a
+self-contained, open-source tool. It is a draft to move into `~/work/andrew/veyr/docs/plan.md` once
+Andrew has created that directory.
+
+## Decisions (Andrew, 2026-12-14)
+
+| Question | Decision |
+|---|---|
+| Name | Veyr, pronounced "vair". npm `veyr` and `@veyr/*`, NuGet `Veyr.*`; all free on 2026-12-14 |
+| Home | `~/work/andrew/veyr`, open source |
+| Languages first | TypeScript and C#; built so other languages can be added |
+| C# shape | ASP.NET web app or API (not CLI/library first) |
+| .NET runtime | Both modern .NET and .NET Framework 4.x (mid-migration). Modern first; Framework designed in, tested on Windows |
+| Where steps come from | All four: existing browser tests, existing HTTP/integration tests, a session clicked through by hand, Gherkin |
+| Extension | A project can supply its own provider for any of the data. Document the contract and ship tools that make writing one simple |
+| Command-line tool | TypeScript, run with `npx`. Recorders that run inside an app match the app's language |
+| Still true from the prototype | The default sequence view is "around the change", with the full call chain one click away |
+
+My defaults, not yet discussed: MIT licence (as What the Test and History Slider); pnpm workspace;
+viewer in Svelte 5 built to a static folder that opens from `file://`; nothing in the tool sends data
+anywhere.
+
+## How it fits together
+
+```
+ step source ──┐
+ (test runner, │   events, as JSON lines, over a local socket
+  or you)      │
+               ▼
+ recorders ──► collector ──► recording/ ──► viewer (static page)
+ (in each      (veyr CLI)    (documented     knows nothing about
+  process)         ▲          format)        languages or frameworks
+                   │
+ observers ────────┘
+ (SQL, rows, files, anything)
+```
+
+Everything left of the collector is a **provider**. The built-in ones use the same contract a
+project's own provider does, so the contract cannot rot.
+
+### Three provider roles
+
+| Role | Says | Built in (target) |
+|---|---|---|
+| **Step source** | "scenario started", "step started / ended", with a title | playwright-bdd; plain Playwright tests (one step per action); `veyr explore` (one step per thing you do); xUnit / NUnit / MSTest (one step per request sent); Reqnroll / SpecFlow |
+| **Recorder** | Which lines ran and which function called which, for one process | Node; browser (Chromium); .NET |
+| **Observer** | A side effect worth showing | HTTP exchanges; SQL statements; rows changed (Postgres, SQL Server, SQLite); screenshots; log lines |
+
+A provider can fill any subset. The viewer shows a panel only when it has data for it, so a provider
+that sends only steps and SQL still gives a useful page.
+
+### The contract
+
+Two kinds of data, because they behave differently:
+
+- **Events** happen at a moment: a call, a request, a SQL statement, a log line. A provider streams
+  them with a timestamp and the collector files each one under the step that was open.
+- **Counters** accumulate: line hit counts, table contents. At the end of a step the collector sends
+  `mark`, each provider replies with what changed since the last mark, then `marked`.
+
+Sketch (version 0; the real thing gets a JSON Schema):
+
+```jsonc
+// provider -> collector
+{"v":0,"type":"hello","provider":"dotnet","process":"api","sends":["calls","lines","sql"]}
+{"type":"step.start","scenario":"Customer places an order","title":"click Place order","source":"tests/orders.spec.ts:42"}
+{"type":"call","id":"a17","parent":"a12","file":"src/Orders/OrderService.cs","start":88,"end":131,"name":"OrderService.Place","t":1765712345123456}
+{"type":"http","id":"h3","parent":"w9","method":"POST","url":"/api/orders","status":201,"trace":"00-4bf9…-01","t":…}
+{"type":"effect","kind":"sql","parent":"a19","text":"INSERT INTO orders …","t":…}
+{"type":"effect","kind":"queue-message","parent":"a21","title":"OrderPlaced","show":{"as":"json","value":{…}}}
+// collector -> provider, and the reply
+{"type":"mark","step":3}
+{"type":"lines","file":"src/Orders/OrderService.cs","ran":[88,89,92,"97-104"]}
+{"type":"rows","table":"orders","added":[{…}],"changed":[],"removed":[]}
+{"type":"marked","step":3}
+```
+
+Design rules for it:
+
+- **`effect` is open-ended.** A custom kind carries its own title and a `show` hint (`text`, `json`,
+  `table`, `image`, `diff`), so a project's strange thing (a message queue, a Windows service, a
+  mainframe call) appears in the viewer without changing the viewer.
+- **Paths are repo-relative, lines are in original source.** Mapping (source maps, PDBs) is the
+  recorder's job, never the viewer's.
+- **Cross-process links use the W3C `traceparent` header**, replacing the prototype's guess by
+  method, path and time. Any language can read a header.
+- **One clock.** Timestamps are microseconds since the Unix epoch. The prototype's two processes
+  each counted from their own start, which needed a correction.
+- **Transport is boring**: JSON lines over a localhost socket; address and a one-time token arrive
+  in `VEYR_COLLECTOR`. A provider with no socket library can write a `.jsonl` file instead.
+
+### Tools that make a provider easy to write
+
+- `@veyr/sdk` and `Veyr.Sdk`: `veyr.step(title, fn)`, `veyr.effect(kind, …)`, `veyr.call(…)`,
+  `veyr.onMark(fn)`. Connection, timestamps and batching are handled.
+- `veyr validate <recording|file.jsonl>`: checks against the schema and explains each problem.
+- `veyr provider check -- <command>`: runs a provider against a fake collector and reports what the
+  page will and will not be able to show ("you send calls but no lines, so Never ran will be empty").
+- `examples/custom-provider/`: a complete provider in about thirty lines, in each SDK language.
+- `docs/providers.md`: the contract, one role at a time, each with a runnable example.
+
+## What a user does
+
+```bash
+npx veyr init                    # detects the stack, writes veyr.config.json
+npx veyr record --base main      # runs the scenarios on the current checkout, writes .veyr/
+npx veyr show                    # prints the path of the page (does not open a browser unless --open)
+npx veyr explore                 # opens a browser on the app and records while you use it
+npx veyr record                  # no --base: a tour, nothing marked as changed
+```
+
+`veyr.config.json` (JSON with a schema, so a C#-only team writes no TypeScript; `.ts` also accepted):
+
+```jsonc
+{
+  "processes": {
+    "api": { "run": "dotnet run --project src/Shop.Api", "ready": "http://localhost:5000/health", "recorder": "dotnet" },
+    "web": { "run": "pnpm dev", "ready": "http://localhost:5173", "recorder": "browser" }
+  },
+  "steps": { "from": "playwright", "config": "e2e/playwright.config.ts" },
+  "observers": [{ "use": "sqlserver-rows", "connection": "env:TEST_DB" }, { "use": "./tools/veyr-queue-provider.js" }],
+  "sources": ["src/**"],
+  "mask": ["password", "token", "secret"]
+}
+```
+
+Changed lines come from `git diff <base>...HEAD` on the checkout being recorded. That fixes the
+prototype's biggest shortcut (recording current `main` and using `git blame` to guess what the pull request wrote).
+
+## Recorders: how each gets lines and calls
+
+| Runtime | Lines | Calls | Gets in by |
+|---|---|---|---|
+| Node | V8 precise coverage through the in-process inspector | Function-wrapping rewrite (the prototype's `instrument.mjs`) in a module load hook | `NODE_OPTIONS=--import @veyr/node`; no app change |
+| Browser | V8 precise coverage over the DevTools protocol | Same rewrite, applied to scripts as the recording browser fetches them; a Vite plugin as the fast path | Veyr owns the browser, so no app change |
+| Modern .NET | Hit counters woven into the built assemblies | Enter/leave woven into each method; `AsyncLocal` carries the caller across `await` | Rewrite `bin/` before the run, restore after; agent loaded by startup hook |
+| .NET Framework | Same weave | Same weave | Same rewrite; hosted under IIS Express; no startup hook, so the weave also loads the agent |
+
+Line and file come from source maps on the JavaScript side and from PDBs on the .NET side.
+
+## Phases
+
+Each phase ends with something Andrew can use, not only something that builds.
+
+| # | Phase | Done when |
+|---|---|---|
+| 0 | **Bootstrap.** Andrew creates `~/work/andrew/veyr` and the GitHub repo. Workspace, licence, CI, fixtures folder | CI is green on an empty workspace |
+| 1 | **Format, collector, viewer.** Write the format and schema. Convert the prototype's existing recording into it. Port the viewer to read only the format | The prototype's page, sequence view included, renders from a recording file with no application-specific code in the viewer |
+| 2 | **.NET spike** (short, run early on purpose). One woven ASP.NET Core sample: lines and calls per request, async included | A go / change-course note, and any format changes it forces, before the format hardens |
+| 3 | **Node and browser recorders, Playwright step sources.** Replace the prototype's scripts with `npx veyr record` and a config file. Record the pull request's head | Three unlike pull requests in the first application and one other TypeScript repo of Andrew's recorded with config only |
+| 4 | **SDK and provider tools.** Extract `@veyr/sdk` from what the built-ins needed; `validate`, `provider check`, the example, the docs page | A provider written from the docs alone, by following them cold, shows up in the page |
+| 5 | **`veyr explore`.** A session clicked through by hand, one step per action, saved as a script that can be replayed | Andrew records a tour of a part of an application he does not know, with no tests involved |
+| 6 | **.NET, modern.** `Veyr.Recorder`, `Veyr.Sdk`, SQL and row observers for SQL Server, step sources for xUnit / NUnit / MSTest HTTP tests and Reqnroll | The modern half of Andrew's C# app recorded for a real pull request |
+| 7 | **.NET Framework.** The weave on Framework assemblies, IIS Express hosting, SpecFlow. CI on a Windows runner | The Framework half recorded on Andrew's Windows machine |
+| 8 | **For other people.** A GitHub Action that records a pull request and attaches the page; README with a recording of the tool; first public release | A stranger can get a page from the README alone |
+
+Deliberately later: overlaying unit-test coverage on "Never ran"; values inside functions; a
+single-file download with no Node needed; languages beyond the first two.
+
+## What is not proven yet
+
+- **The .NET weave.** Counting lines this way is well trodden (coverage tools do it). Recording
+  enter/leave for every method, correctly across `async`, in both runtimes, is my design and not
+  something I have run. Phase 2 exists to find out early.
+- **SQL on .NET Framework.** Modern .NET announces each command through a diagnostics channel. The
+  Framework's built-in SQL client does not expose the full text the same way; the route depends on
+  how the app talks to the database (EF6, Dapper, stored procedures).
+- **Cost of the rewrite.** The prototype wrapped every function and both scenarios still passed, but
+  I did not measure the slowdown. Timing-sensitive tests may need a "lines only" mode.
+- **Browser apps not built with Vite.** Rewriting scripts as the browser fetches them should work
+  for any bundler that serves source maps; only the Vite path has been run.
+- **Row diffs on a big database.** The prototype snapshots every table at each step, which is fine
+  for a test database and useless for a large one. `veyr explore` against a real development
+  database needs another way (temporary triggers, opt-in).
+- **What the page contains.** It embeds source code and database rows. Masking is on by default,
+  and `veyr show` should say so before anyone publishes a page.
+
+## Questions that can wait for phase 6
+
+About the C# app, which I have not seen: the database engine; how it reaches the database (EF Core,
+EF6, Dapper, stored procedures); how tests start the app (in-process, IIS Express, a deployed
+site); which test frameworks; and what the "strange" parts are that will need custom providers.

@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { parseDiff } from './git.js';
+
+const DIFF = `diff --git a/src/a.ts b/src/a.ts
+index 1111111..2222222 100644
+--- a/src/a.ts
++++ b/src/a.ts
+@@ -3 +3,2 @@ function a() {
++  one();
++  two();
+@@ -10,2 +11,0 @@ gone
+-old
+-older
+@@ -20 +19 @@ swap
+-x
++y
+diff --git a/src/new.ts b/src/new.ts
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/new.ts
+@@ -0,0 +1,3 @@
++a
++b
++c
+diff --git a/src/old.ts b/src/old.ts
+deleted file mode 100644
+--- a/src/old.ts
++++ /dev/null
+@@ -1,2 +0,0 @@
+-a
+-b
+`;
+
+describe('parseDiff', () => {
+  const { status, lines } = parseDiff(DIFF);
+  it('collects the lines a change added or rewrote', () => {
+    expect([...(lines.get('src/a.ts') ?? [])]).toEqual([3, 4, 19]);
+    expect([...(lines.get('src/new.ts') ?? [])]).toEqual([1, 2, 3]);
+  });
+  it('tells new files from edited ones and ignores deleted ones', () => {
+    expect(status.get('src/a.ts')).toBe('edited');
+    expect(status.get('src/new.ts')).toBe('new');
+    expect(status.has('src/old.ts')).toBe(false);
+  });
+});

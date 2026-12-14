@@ -1,0 +1,16 @@
+{
+  "name": "@veyr/sdk",
+  "version": "0.0.1",
+  "description": "Write a Veyr provider: send steps, calls and effects to a Veyr recording.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "type-check": "tsc -p tsconfig.json --noEmit"
+  }
+}

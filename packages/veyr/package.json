@@ -1,0 +1,35 @@
+{
+  "name": "veyr",
+  "version": "0.0.1",
+  "description": "Record an application while its scenarios run, and see step by step what the code did.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "veyr": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": "./dist/node/register.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "viewer"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "type-check": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@jridgewell/remapping": "^2.3.5",
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "@veyr/sdk": "workspace:*",
+    "typescript": "^5.9.3"
+  }
+}

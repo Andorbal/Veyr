@@ -1,0 +1,12 @@
+{
+  "name": "veyr-fixture-shop",
+  "private": true,
+  "type": "module",
+  "description": "A very small shop: the app Veyr's own tests record.",
+  "scripts": {
+    "start": "node src/server.ts"
+  },
+  "dependencies": {
+    "@veyr/sdk": "workspace:*"
+  }
+}
