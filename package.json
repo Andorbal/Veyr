@@ -14,8 +14,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "pnpm -r --filter './packages/*' type-check",
-    "check": "pnpm format:check && pnpm lint && pnpm type-check && pnpm test && pnpm build && pnpm test:fixtures",
-    "test:fixtures": "node fixtures/check.mjs"
+    "check": "pnpm format:check && pnpm lint && pnpm type-check && pnpm build && pnpm test && pnpm test:fixtures",
+    "test:fixtures": "node fixtures/check.mjs",
+    "schema": "node scripts/schema.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -25,6 +26,7 @@
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@veyr/sdk": "workspace:*"
   }
 }

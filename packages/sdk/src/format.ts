@@ -387,6 +387,72 @@ export function validateEvent(event: unknown): string[] {
   return problems;
 }
 
+/**
+ * The format as a JSON Schema (draft 2020-12), built from the same table the
+ * validator reads, so the two cannot disagree. `schema/events.schema.json` is
+ * this, written to a file for tools in other languages.
+ */
+export function jsonSchema(): Record<string, unknown> {
+  const fieldSchema = (type: string, name: string, check: Check): Record<string, unknown> => {
+    if (type === 'hello' && name === 'kind') return { enum: KINDS };
+    if (type === 'hello' && name === 'v') return { const: FORMAT_VERSION };
+    if (type === 'rows' && name === 'op') return { enum: ROW_OPS };
+    switch (check) {
+      case 'string':
+        return { type: 'string' };
+      case 'number':
+        return { type: 'number' };
+      case 'boolean':
+        return { type: 'boolean' };
+      case 'ranges':
+        return { type: 'array', items: { $ref: '#/$defs/range' } };
+      case 'source':
+        return { $ref: '#/$defs/source' };
+      case 'show':
+        return { $ref: '#/$defs/show' };
+      case 'record':
+        return { type: ['object', 'null'] };
+      case 'any':
+        return {};
+    }
+  };
+  const events = Object.entries(SHAPES).map(([type, fields]) => ({
+    title: type,
+    type: 'object',
+    properties: {
+      type: { const: type },
+      ...Object.fromEntries(fields.map(([name, check]) => [name, fieldSchema(type, name, check)])),
+    },
+    required: ['type', ...fields.filter(([, , required]) => required).map(([name]) => name)],
+  }));
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: `Veyr recording format, version ${FORMAT_VERSION}: one event a provider sends`,
+    description:
+      'A provider sends one of these per line, as JSON. Paths in "file" are relative to the repository root.',
+    oneOf: events,
+    $defs: {
+      range: {
+        description: 'One line number, or an inclusive [first, last] pair.',
+        oneOf: [
+          { type: 'integer', minimum: 0 },
+          { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 },
+        ],
+      },
+      source: {
+        type: 'object',
+        properties: { file: { type: 'string' }, line: { type: 'integer' } },
+        required: ['file'],
+      },
+      show: {
+        type: 'object',
+        properties: { as: { enum: SHOW_AS }, value: {} },
+        required: ['as', 'value'],
+      },
+    },
+  };
+}
+
 /** Expand a list of line ranges into a set of line numbers. */
 export function linesOf(ranges: LineRange[]): Set<number> {
   const lines = new Set<number>();

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { linesOf, rangesOf, validateEvent } from './format.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { jsonSchema, linesOf, rangesOf, validateEvent } from './format.js';
 
 describe('validateEvent', () => {
   it('accepts a call', () => {
@@ -52,5 +54,19 @@ describe('line ranges', () => {
     const ranges = rangesOf([5, 1, 2, 3, 9, 5]);
     expect(ranges).toEqual([[1, 3], 5, 9]);
     expect([...linesOf(ranges)]).toEqual([1, 2, 3, 5, 9]);
+  });
+});
+
+describe('jsonSchema', () => {
+  it('matches schema/events.schema.json (run "pnpm schema" after changing the format)', () => {
+    const file = path.join(__dirname, '..', '..', '..', 'schema', 'events.schema.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(jsonSchema());
+  });
+
+  it('describes every event type the validator accepts', () => {
+    const schema = jsonSchema() as { oneOf: { title: string; required: string[] }[] };
+    const call = schema.oneOf.find((event) => event.title === 'call');
+    expect(call?.required).toEqual(['type', 'id', 'file', 'line', 'name', 't']);
+    expect(schema.oneOf.map((event) => event.title)).toContain('marked');
   });
 });

@@ -17,6 +17,9 @@ importers:
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
+      '@veyr/sdk':
+        specifier: workspace:*
+        version: link:packages/sdk
       eslint:
         specifier: ^10.17.0
         version: 10.17.0

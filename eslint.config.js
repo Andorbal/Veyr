@@ -8,6 +8,8 @@ const nodeGlobals = {
   URL: 'readonly',
   setTimeout: 'readonly',
   clearTimeout: 'readonly',
+  setInterval: 'readonly',
+  clearInterval: 'readonly',
   fetch: 'readonly',
   performance: 'readonly',
   globalThis: 'readonly',
