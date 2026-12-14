@@ -9,6 +9,7 @@ import { startCollector, type Observer } from './collector/collector.js';
 import { loadConfig, sourceFilter, type ProcessConfig } from './config.js';
 import { findTools, hookEnv, restore, weave } from './dotnet.js';
 import { postgresRows } from './observers/postgres-rows.js';
+import { killTree, startTree } from './processes.js';
 
 export interface RecordOptions {
   cwd: string;
@@ -36,11 +37,13 @@ const here = __dirname;
 
 export function repoRoot(cwd: string): string {
   try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
+    // Git answers with forward slashes on every system; paths are compared in the system's own form.
+    return path.resolve(top);
   } catch {
     return cwd;
   }
@@ -63,17 +66,9 @@ function stop(child: ChildProcess): Promise<void> {
   return new Promise((resolve) => {
     if (child.exitCode !== null || child.pid === undefined) return resolve();
     child.once('exit', () => resolve());
-    try {
-      process.kill(-child.pid, 'SIGTERM');
-    } catch {
-      child.kill('SIGTERM');
-    }
+    killTree(child);
     setTimeout(() => {
-      try {
-        if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        /* already gone */
-      }
+      killTree(child, 'SIGKILL');
       resolve();
     }, 4000).unref();
   });
@@ -121,13 +116,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   let woven: string[] = [];
   // Ctrl-C must not leave an application running, or its assemblies rewritten.
   const tidy = (): void => {
-    for (const child of started) {
-      try {
-        if (child.pid !== undefined && child.exitCode === null) process.kill(-child.pid, 'SIGTERM');
-      } catch {
-        /* already gone */
-      }
-    }
+    for (const child of started) killTree(child);
     if (dotnet) restore(dotnet, woven);
     woven = [];
   };
@@ -141,12 +130,10 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     if (dotnet && config.dotnet) woven = weave(dotnet, config.dotnet.weave, configDir, log);
     for (const [name, spec] of Object.entries<ProcessConfig>(config.processes ?? {})) {
       log(`veyr: starting ${name}: ${spec.run}`);
-      const child = spawn(spec.run, {
-        cwd: path.resolve(configDir, spec.cwd ?? '.'),
-        env: { ...env, ...spec.env, VEYR_PROCESS: name },
-        shell: true,
-        detached: true,
-        stdio: ['ignore', 'inherit', 'inherit'],
+      const child = startTree(spec.run, path.resolve(configDir, spec.cwd ?? '.'), {
+        ...env,
+        ...spec.env,
+        VEYR_PROCESS: name,
       });
       started.push(child);
       if (spec.ready && !(await waitFor(spec.ready, 60_000))) {
@@ -156,13 +143,11 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     for (const [name, spec] of Object.entries(config.providers ?? {})) {
       log(`veyr: starting provider ${name}: ${spec.run}`);
       const before = collector.stats().providers.length;
-      const child = spawn(spec.run, {
-        cwd: path.resolve(configDir, spec.cwd ?? '.'),
-        // A provider is not application code: it is not recorded itself.
-        env: { ...env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '', ...spec.env },
-        shell: true,
-        detached: true,
-        stdio: ['ignore', 'inherit', 'inherit'],
+      // A provider is not application code: it is not recorded itself.
+      const child = startTree(spec.run, path.resolve(configDir, spec.cwd ?? '.'), {
+        ...env,
+        NODE_OPTIONS: process.env.NODE_OPTIONS ?? '',
+        ...spec.env,
       });
       started.push(child);
       const deadline = Date.now() + 10_000;

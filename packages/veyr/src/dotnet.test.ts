@@ -17,7 +17,8 @@ for (const file of [
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), '');
 }
-const names = (files: string[]): string[] => files.map((file) => path.relative(root, file));
+const names = (files: string[]): string[] =>
+  files.map((file) => path.relative(root, file).split(path.sep).join('/'));
 
 describe('expand', () => {
   it('matches within one folder', () => {

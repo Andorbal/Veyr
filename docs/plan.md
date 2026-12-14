@@ -20,7 +20,7 @@ says where the build stands, and the rest is kept as the reasoning.
 | 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold |
 | 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
 | 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). No `Veyr.Sdk`, no xUnit / Reqnroll step sources, no SQL Server row observer, and no real application yet |
-| 7 .NET Framework | Not started, and untested: it needs a Windows machine |
+| 7 .NET Framework | Not started, and untested: it needs a Windows machine. `docs/dotnet-setup.md` is the guide for the first session there: what to set up, what to expect, what to bring back |
 | 8 For other people | Not started. Nothing is published |
 
 What changed from the plan while building:

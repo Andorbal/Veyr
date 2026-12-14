@@ -2,7 +2,8 @@
   "dotnet": { "weave": ["../../fixtures/Shop.Api/bin/Debug/net10.0/Shop.*.dll"] },
   "processes": {
     "api": {
-      "run": "Shop__DbPath=$PWD/../../out/record-$$.db dotnet run --no-build --project ../../fixtures/Shop.Api -- --urls http://127.0.0.1:4321",
+      "run": "dotnet run --no-build --project ../../fixtures/Shop.Api -- --urls http://127.0.0.1:4321",
+      "env": { "Shop__DbPath": "../../out/record.db" },
       "ready": "http://127.0.0.1:4321/nothing-here"
     }
   },

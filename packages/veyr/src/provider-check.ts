@@ -13,6 +13,7 @@ import path from 'node:path';
 import { connect } from '@veyr/sdk';
 import { readRecording, startCollector, type Filed, type ProviderStats } from './collector/collector.js';
 import { DEFAULT_SOURCES } from './glob.js';
+import { killTree, startTree } from './processes.js';
 
 export interface CheckOptions {
   cwd: string;
@@ -35,18 +36,8 @@ export interface CheckResult {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-function run(command: string, cwd: string, env: NodeJS.ProcessEnv): ChildProcess {
-  return spawn(command, { cwd, env, shell: true, detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
-}
-
-function kill(child: ChildProcess): void {
-  if (child.exitCode !== null || child.pid === undefined) return;
-  try {
-    process.kill(-child.pid, 'SIGTERM');
-  } catch {
-    child.kill('SIGTERM');
-  }
-}
+const run = startTree;
+const kill = (child: ChildProcess): void => killTree(child);
 
 /** Things that fit the format but will not show up the way the author expects. */
 function advise(filed: Filed[], index: number, root: string): string[] {

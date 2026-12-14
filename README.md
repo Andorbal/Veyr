@@ -166,6 +166,10 @@ lines ran, then puts the originals back, also when you stop the run with Ctrl-C.
 - Not done yet: test projects as the source of steps (xUnit, NUnit, MSTest, Reqnroll), .NET
   Framework, and anything but a small fixture. Steps come from Playwright, `veyr explore`, or the SDK.
 
+[docs/dotnet-setup.md](docs/dotnet-setup.md) is the step-by-step guide for a real .NET project and
+for a Windows machine, neither of which Veyr has been run on yet. It says what to expect at each
+stage, on .NET Framework too, and what to bring back when a stage fails.
+
 ## When your app does something Veyr cannot see
 
 Every project has something unusual: a home-made queue, a file drop, a legacy service. Veyr is built
@@ -222,7 +226,7 @@ pnpm check        # format, lint, types, build, unit tests, and an end-to-end re
 | `fixtures/shop`            | a small app recorded by `pnpm test:fixtures`                                              |
 | `examples/custom-provider` | two custom providers, in JavaScript and Python                                            |
 | `recorders/dotnet`         | the .NET recorder spike: weaver, runtime, startup hook, and its own checks                |
-| `docs/`                    | the plan, the provider guide, the format, the .NET findings                               |
+| `docs/`                    | the plan, the provider guide, the format, the .NET findings and setup guide               |
 
 Everything Veyr loads inside another project's process is compiled to CommonJS, because a test
 runner may reach it through any mix of `import` and `require`.
