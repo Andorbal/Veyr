@@ -6,8 +6,47 @@ the rows changed, and the changed lines that never ran. Pointed at a pull reques
 tool; pointed at `main` with no diff it is a tour of the codebase.
 
 This plan turns a prototype, built inside a private application's repository, into a
-self-contained, open-source tool. It is a draft to move into `~/work/andrew/veyr/docs/plan.md` once
-Andrew has created that directory.
+self-contained, open-source tool. It was written before the first line of code; the section below
+says where the build stands, and the rest is kept as the reasoning.
+
+## Where it stands (2026-12-14, end of the first build session)
+
+| Phase | State |
+|---|---|
+| 0 Bootstrap | Workspace, licence, lint, tests and fixtures are in place on branch `bootstrap-core`. No GitHub repository and no CI yet: both are Andrew's to create |
+| 1 Format, collector, viewer | Done. `docs/format.md`, `schema/events.schema.json`, the viewer reads only the format |
+| 2 .NET spike | Done: **go**. `docs/dotnet-spike.md`. The woven ASP.NET Core fixture records through the real `veyr record` |
+| 3 Node, browser, Playwright | Done for Playwright tests and playwright-bdd. A private application's playwright-bdd suite records with a config kept outside its repo and no change to it. "Three unlike pull requests and one other repo" has not been done |
+| 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold |
+| 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
+| 6 .NET, modern | Not started beyond the spike: no `Veyr.Sdk`, no xUnit / Reqnroll step sources, `veyr record` does not weave |
+| 7 .NET Framework | Not started, and untested: it needs a Windows machine |
+| 8 For other people | Not started. Nothing is published |
+
+What changed from the plan while building:
+
+- **Everything Veyr loads inside another process is CommonJS**, not ES modules. A test runner reaches
+  it through any mix of `import` and `require`, and Playwright recompiles files outside
+  `node_modules`.
+- **No config is needed for Playwright.** The Node recorder rides in on `NODE_OPTIONS`, so an app the
+  test runner starts is recorded by itself, and a project's import of `@playwright/test` is answered
+  with a wrapped copy. `steps.from` and `recorder` in the config sketch below were never needed.
+- **Events are filed by when a step closes**, not by timestamp: whatever a provider sent since its
+  last `marked` belongs to the closing step. Simpler for a provider, and it lets `veyr explore` name
+  a step after it is over.
+- **Timestamps are milliseconds** since the Unix epoch, with fractions (not microseconds).
+- **The link header is `x-veyr-link`**, not `traceparent`: frameworks consume `traceparent` before a
+  recorder sees it.
+- **`call` has `line`**, not `start`; **`hello` has no `sends`**; **`rows` is one event per row.** The
+  sketch below is the first draft. `docs/format.md` is what was built.
+- **The viewer is plain JavaScript**, not Svelte: one file, no build step, nothing to keep in step
+  with a framework.
+- **A project names its own providers under `providers`** in the config, as commands to run, in any
+  language. Loading a JavaScript module as an observer was dropped in favour of that one mechanism.
+
+Open, from the .NET spike (details in `docs/dotnet-spike.md`): a function table to shrink `call`
+events; saying in the protocol who waits for requests in flight at a step boundary; a way for a
+provider to report dropped events; a per-step cap on calls.
 
 ## Decisions (Andrew, 2026-12-14)
 
@@ -24,8 +63,7 @@ Andrew has created that directory.
 | Still true from the prototype | The default sequence view is "around the change", with the full call chain one click away |
 
 My defaults, not yet discussed: MIT licence (as What the Test and History Slider); pnpm workspace;
-viewer in Svelte 5 built to a static folder that opens from `file://`; nothing in the tool sends data
-anywhere.
+a static viewer that opens from `file://`; nothing in the tool sends data anywhere.
 
 ## How it fits together
 
@@ -65,7 +103,7 @@ Two kinds of data, because they behave differently:
 - **Counters** accumulate: line hit counts, table contents. At the end of a step the collector sends
   `mark`, each provider replies with what changed since the last mark, then `marked`.
 
-Sketch (version 0; the real thing gets a JSON Schema):
+First sketch, kept for the reasoning. What was built differs in the details: see `docs/format.md`.
 
 ```jsonc
 // provider -> collector
@@ -89,9 +127,9 @@ Design rules for it:
   mainframe call) appears in the viewer without changing the viewer.
 - **Paths are repo-relative, lines are in original source.** Mapping (source maps, PDBs) is the
   recorder's job, never the viewer's.
-- **Cross-process links use the W3C `traceparent` header**, replacing the prototype's guess by
-  method, path and time. Any language can read a header.
-- **One clock.** Timestamps are microseconds since the Unix epoch. The prototype's two processes
+- **Cross-process links use a request header** (built: `x-veyr-link`), replacing the prototype's
+  guess by method, path and time. Any language can read a header.
+- **One clock.** Timestamps count from the Unix epoch (built: milliseconds, with fractions). The prototype's two processes
   each counted from their own start, which needed a correction.
 - **Transport is boring**: JSON lines over a localhost socket; address and a one-time token arrive
   in `VEYR_COLLECTOR`. A provider with no socket library can write a `.jsonl` file instead.
@@ -101,7 +139,7 @@ Design rules for it:
 - `@veyr/sdk` and `Veyr.Sdk`: `veyr.step(title, fn)`, `veyr.effect(kind, …)`, `veyr.call(…)`,
   `veyr.onMark(fn)`. Connection, timestamps and batching are handled.
 - `veyr validate <recording|file.jsonl>`: checks against the schema and explains each problem.
-- `veyr provider check -- <command>`: runs a provider against a fake collector and reports what the
+- `veyr provider check -- <command>`: runs a provider against a real collector and reports what the
   page will and will not be able to show ("you send calls but no lines, so Never ran will be empty").
 - `examples/custom-provider/`: a complete provider in about thirty lines, in each SDK language.
 - `docs/providers.md`: the contract, one role at a time, each with a runnable example.
@@ -166,16 +204,17 @@ single-file download with no Node needed; languages beyond the first two.
 
 ## What is not proven yet
 
-- **The .NET weave.** Counting lines this way is well trodden (coverage tools do it). Recording
-  enter/leave for every method, correctly across `async`, in both runtimes, is my design and not
-  something I have run. Phase 2 exists to find out early.
+- **The .NET weave.** Proven on modern .NET by the spike (calls across `async`, lines per step, SQL
+  under the right call). Not run on .NET Framework.
 - **SQL on .NET Framework.** Modern .NET announces each command through a diagnostics channel. The
   Framework's built-in SQL client does not expose the full text the same way; the route depends on
   how the app talks to the database (EF6, Dapper, stored procedures).
-- **Cost of the rewrite.** The prototype wrapped every function and both scenarios still passed, but
-  I did not measure the slowdown. Timing-sensitive tests may need a "lines only" mode.
-- **Browser apps not built with Vite.** Rewriting scripts as the browser fetches them should work
-  for any bundler that serves source maps; only the Vite path has been run.
+- **Cost of the rewrite.** Measured once: two playwright-bdd scenarios of a real application took about
+  15 seconds recorded against about 4 plain. The .NET spike measured about 50 ns per recorded call.
+  Timing-sensitive tests may still need a "lines only" mode.
+- **Browser apps not built with Vite.** Rewriting scripts as the browser fetches them works for a
+  minified bundle with an external source map (checked by hand with Rolldown). Webpack and a
+  service-worker app have not been tried.
 - **Row diffs on a big database.** The prototype snapshots every table at each step, which is fine
   for a test database and useless for a large one. `veyr explore` against a real development
   database needs another way (temporary triggers, opt-in).
