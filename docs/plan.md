@@ -19,8 +19,8 @@ says where the build stands, and the rest is kept as the reasoning.
 | 3 Node, browser, Playwright | Done for Playwright tests and playwright-bdd, in ES module and CommonJS projects (Playwright 1.60 and 1.66). A private application's playwright-bdd suite records with a config kept outside its repo and no change to it. "Three unlike pull requests and one other repo" has not been done |
 | 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold. `veyr report` prints a recording as text, and `docs/using-veyr.md` is the procedure for setting a project up; three small-model agents followed it cold on copies of the fixtures |
 | 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
-| 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). No `Veyr.Sdk`, no xUnit / Reqnroll step sources, no SQL Server row observer, and no real application yet |
-| 7 .NET Framework | Not started, and untested. Veyr itself now runs on Windows: the CI job there passes the whole gate (`pnpm check`, and `run.sh` under Git Bash) on modern .NET, after the faults it found were fixed. The weaver names a Windows PDB for what it is. `docs/dotnet-work.md` is where this work starts: the order, the pieces to build with their place in the code, and the check for each. `docs/dotnet-setup.md` says what to expect on a first run |
+| 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). NUnit tests are a step source (below). No `Veyr.Sdk`, no xUnit / MSTest / Reqnroll step sources, no SQL Server row observer, and no real application yet |
+| 7 .NET Framework | Started, through tests: NUnit tests on `net48` record calls and lines per test (fixture `Shop.Basket.Tests`, run by `nunit3-console` under Mono on Linux, and by `dotnet test` and `nunit3-console` in the Windows CI job). A `System.Web` application (requests, SQL) is not started. Veyr itself now runs on Windows: the CI job there passes the whole gate (`pnpm check`, and `run.sh` under Git Bash) on modern .NET, after the faults it found were fixed. The weaver names a Windows PDB for what it is. `docs/dotnet-work.md` is where this work starts: the order, the pieces to build with their place in the code, and the check for each. `docs/dotnet-setup.md` says what to expect on a first run |
 | 8 For other people | Not started. Nothing is published |
 
 What changed from the plan while building:
@@ -54,11 +54,15 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
 
 **Can be done on Linux or macOS, with what is in this repository:**
 
-1. **C# tests as a step source.** One scenario per test, one step per request (or per Gherkin step
-   with Reqnroll). The shape: a small `Veyr.Sdk` (netstandard2.0, the C# twin of `@veyr/sdk`) and
-   an adapter per framework, starting with xUnit and `WebApplicationFactory`, where the
-   application runs inside the test process and so needs no `processes` entry. Add a test project
-   to `recorders/dotnet/fixtures` and check it in `recorders/dotnet/e2e`.
+1. **C# tests as a step source.** **NUnit is done** (3, 4 and 5; modern .NET and .NET Framework):
+   one scenario per fixture, one step per test. The weaver writes an NUnit `ITestAction` into the
+   test assembly, compiled against the project's own `nunit.framework`, whose `BeforeTest` and
+   `AfterTest` call `Veyr.Recorder.TestRun`; it opens a second connection as the step source. No
+   adapter to install and no change to the project. Checked by `recorders/dotnet/e2e/nunit.mjs`.
+   Still to do, in the same shape: **xUnit** (a `BeforeAfterTestAttribute`), **MSTest**, and
+   **Reqnroll** (one step per Gherkin step, from its hooks). Also open: a step per request for
+   integration tests that host the application in the test process (`WebApplicationFactory`), where
+   one test sends many requests.
 2. **SQL without EF Core.** The startup hook subscribes to `SqlClientDiagnosticListener` and has
    never seen it fire. Needs a fixture that uses `Microsoft.Data.SqlClient` directly and through
    Dapper, a SQL Server to talk to, and a check. Where the server comes from differs by system, so

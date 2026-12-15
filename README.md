@@ -17,8 +17,10 @@ nothing from the network.
 > **Status: early.** TypeScript and JavaScript on Node work today, with Playwright tests,
 > playwright-bdd features, or a session you click through as the source of steps. Modern .NET
 > (ASP.NET Core) records too, from a `dotnet` section in the config; it began as a spike
-> ([docs/dotnet-spike.md](docs/dotnet-spike.md)), has been run only on a small fixture, and is
-> untested on .NET Framework. Nothing is published to npm yet; run it from this repository.
+> ([docs/dotnet-spike.md](docs/dotnet-spike.md)) and has been run only on small fixtures. A C#
+> project's **NUnit tests** can be the source of steps, on modern .NET and on .NET Framework 4.8:
+> checked on a fixture, never yet on a real project. Nothing is published to npm yet; run it from
+> this repository.
 
 ## Try it
 
@@ -67,7 +69,7 @@ A **provider** is anything that reports what happened. There are three roles:
 
 | Role        | Reports                                          | Built in                                       |
 | ----------- | ------------------------------------------------ | ---------------------------------------------- |
-| Step source | where each scenario and step starts and ends     | Playwright tests, playwright-bdd, `veyr explore` |
+| Step source | where each scenario and step starts and ends     | Playwright tests, playwright-bdd, NUnit tests, `veyr explore` |
 | Recorder    | calls, requests, lines that ran, in one process  | Node, the browser (through Playwright)         |
 | Observer    | something outside the code: rows, files, a queue | PostgreSQL rows, `effect()` from your own code |
 
@@ -175,11 +177,15 @@ lines ran, then puts the originals back, also when you stop the run with Ctrl-C.
   `dotnet build -c Release recorders/dotnet/src/Veyr.StartupHook` (needs the .NET 10 SDK).
 - Scripts under `wwwroot` are recorded as well, so a click reads straight through: the page's own
   JavaScript, the request, the C# methods, the SQL.
-- Not done yet: test projects as the source of steps (xUnit, NUnit, MSTest, Reqnroll), .NET
-  Framework, and anything but a small fixture. Steps come from Playwright, `veyr explore`, or the SDK.
+- **NUnit tests** (3, 4 and 5) can be the steps: put the test assembly in `weave` beside the code it
+  tests, and run the tests (`dotnet test --no-build`, or `nunit3-console`) as `steps`. Each test is a
+  step, each fixture a scenario. This works on .NET Framework 4.8 too, where it records calls and
+  lines (no requests, no SQL). [docs/using-veyr.md](docs/using-veyr.md), Path D, is the procedure.
+- Not done yet: xUnit, MSTest and Reqnroll as the source of steps, a .NET Framework web application
+  (requests and SQL), and anything but small fixtures.
 
-Veyr's checks run on Windows in CI, on the fixtures. It has not yet recorded a real .NET
-application, and nothing has run on .NET Framework. [docs/dotnet-setup.md](docs/dotnet-setup.md) is
+Veyr's checks run on Windows in CI, on the fixtures, the .NET Framework build of the NUnit fixture
+included. It has not yet recorded a real .NET application. [docs/dotnet-setup.md](docs/dotnet-setup.md) is
 the guide for a first session with either: what to expect at each stage, and what to bring back
 when a stage fails.
 

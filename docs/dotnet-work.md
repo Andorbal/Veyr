@@ -63,7 +63,8 @@ This order is a default, set down so that nobody has to guess. Andrew may change
    3. Something that makes a recording **unusable in practice**: too slow, too many calls
       (plan.md, items 3 and 4).
    4. C# tests as the source of steps (plan.md, item 1), when the application has tests worth
-      replaying. Until then, steps come from a script (Path B) or a Playwright test (Path C).
+      replaying. NUnit is built (using-veyr.md, Path D); xUnit, MSTest and Reqnroll are not. Until
+      they are, their steps come from a script (Path B) or a Playwright test (Path C).
 5. **Then the .NET Framework part**, in the order of "The Framework pieces" below.
 
 "Modern first" is Andrew's decision (plan.md, "Decisions"). The reason for finishing step 4.1 and
@@ -131,7 +132,14 @@ recorders/dotnet/e2e/run.sh      # 3. the .NET checks: ends with the PASS lines 
 
 ## The Framework pieces
 
-Nothing here is built except the first row's weave, and nothing has run on .NET Framework. The
+**What has run on .NET Framework:** woven assemblies, the recorder and the NUnit step source, in a
+test run (`recorders/dotnet/fixtures/Shop.Basket.Tests`, `net48`; e2e/nunit.mjs runs it in the
+Windows CI job, and under Mono elsewhere). So the recorder loads on the Framework as it is
+(`netstandard2.0`), the module initializer runs, and calls, lines and the `await` chain are right
+there. That is the "calls and lines" half of F1 below, outside a web application.
+
+Nothing else here is built except the first row's weave, and no web application has run on .NET
+Framework. The
 design, with how sure each part is, is in dotnet-spike.md, ".NET Framework 4.x". Each piece below
 has: what to build, where, and the one check that says it is done. Do them in this order; each
 depends on the one before.

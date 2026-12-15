@@ -9,7 +9,7 @@ Follow the steps in order. Do not skip step 5: a recording that printed no error
 ## Rules
 
 1. **Do not change the project's tracked files.** What you add is: a folder named `veyr/` (Paths
-   B and C), or at most one `veyr.config.json` (Path A), and Veyr's output folder `.veyr/`. Each
+   B, C and D), or at most one `veyr.config.json` (Path A), and Veyr's output folder `.veyr/`. Each
    goes in `.git/info/exclude`, never in `.gitignore`. If a step seems to need a change to the
    project, stop and tell the person.
 2. **Everything a scenario does, it really does.** Rows are written, files are written, emails
@@ -71,7 +71,7 @@ If your shell does not keep functions between commands, write the full `node …
 
 ## Step 2: look at the project
 
-Run these from the project's repository root and note the answers. You need all six.
+Run these from the project's repository root and note the answers. You need all eight.
 
 | # | Question | How to find out |
 |---|---|---|
@@ -81,6 +81,8 @@ Run these from the project's repository root and note the answers. You need all 
 | 4 | Which .NET? | Look at the **host** project: the web project or the `.exe` that is started, not the libraries it uses. `<TargetFramework>net8.0</TargetFramework>` (or `net9.0`, `net10.0`) is **modern .NET**. `<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>` or `<TargetFramework>net48</TargetFramework>` is **.NET Framework**. A library on `netstandard2.0`, or with several targets, is recorded through the copy in its host's build folder. A solution may have a host of each kind: see [both kinds in one repository](#both-kinds-of-net-in-one-repository) |
 | 5 | Does the application have pages, or only an HTTP API? | Pages: HTML, Razor views, a front-end folder. API only: controllers or endpoints that return JSON |
 | 6 | How is the application started, and at which URL? | Node: the `scripts` in `package.json`, and the `webServer` section of the Playwright config. .NET: `Properties/launchSettings.json`, the README. If nothing names a port, choose a free one (this guide uses 5080) and set it yourself: `ASPNETCORE_URLS` for .NET, usually `PORT` for Node |
+| 7 | Are there NUnit tests in C#? Which project holds the tests of the code you are looking at? | A `.csproj` with `<PackageReference Include="NUnit"`, or a `packages.config` beside it with `id="NUnit"`. Note the **test** project's target framework, as in question 4, and whether its `.csproj` starts `<Project Sdk=` (SDK-style) or not (old-style) |
+| 8 | Where can the commands run? | .NET Framework code runs only on **Windows**. On macOS or Linux with a .NET Framework project: if the person gave you a way to run commands on a Windows machine or virtual machine (a command that runs another command there), run **every** command of this guide there, Veyr's step 1 included, in a folder on that machine's own disk. If there is none: stop, and tell the person that .NET Framework needs Windows |
 
 ## Step 3: choose where the steps come from
 
@@ -89,6 +91,7 @@ Pick the **first** row that matches.
 | The project has | Steps come from | Go to |
 |---|---|---|
 | Playwright tests in TypeScript or JavaScript (answer 2 is yes) | Those tests, unchanged | [Path A](#path-a-playwright-tests-the-project-already-has) |
+| NUnit tests in C# (answer 7 is yes), on .NET Framework 4.7.2 or later, or on .NET 8 or later | Those tests, unchanged: each test is a step | [Path D](#path-d-nunit-tests-in-c). Complete in itself: skip the server table below |
 | No such tests, and only an HTTP API | A small script you write | [Path B](#path-b-an-http-api-and-a-script) |
 | No such tests, and pages | A small Playwright test you write | [Path C](#path-c-pages-and-a-playwright-test-you-write) |
 
@@ -102,9 +105,13 @@ Then add the part for the server's language:
 | .NET older than 8 that is not .NET Framework (`net6.0`, `net7.0`, `netcoreapp3.1`) | Not supported |
 | Anything else (Python, Java, Go, Ruby, PHP) | Not recorded. The steps and the requests still are. To report more, see [providers.md](providers.md) |
 
+If the project has both, and the person asked about a change: take the tests that run the changed
+code. A change to C# that only NUnit tests reach is Path D.
+
 **Not supported as a step source:** tests written for vitest, jest, mocha, Cypress, Selenium,
-xUnit, NUnit, MSTest, Reqnroll, SpecFlow, or Playwright for .NET (tests in C#). Use Path B or C
-instead, and say so to the person.
+xUnit, MSTest, Reqnroll, SpecFlow, or Playwright for .NET (tests in C#), and NUnit 2. Paths B and C
+drive the application from outside, through HTTP or its pages: they fit when the change is reached
+that way, and they do not stand in for unit tests. Say which to the person.
 
 `veyr explore <url>` records a session that **a person** clicks through in a browser window. An
 agent cannot use it. Offer it to the person when they want to look around without a test.
@@ -309,6 +316,104 @@ error; fix the test and record again.
 
 Now go to [Step 4](#step-4-record). Run `veyr record` from inside `veyr/`.
 
+## Path D: NUnit tests in C#
+
+The project's own NUnit tests are the steps: one scenario per test fixture (test class), one step per
+test, with its `[SetUp]` and `[TearDown]`. A failed test is marked failed, with NUnit's message. Each
+step shows the C# methods the test called, in the order they called each other, and the lines that
+ran. Nothing in the project changes, whatever runs the tests: Veyr rewrites the built test assembly
+for the length of the recording, as it does the application's assemblies, and puts it back after.
+
+| What | State |
+|---|---|
+| NUnit 3.14, 4.6 and 5.0, on .NET 10, through `dotnet test` | Checked on a fixture, on Linux |
+| NUnit 3.14, 4.6 and 5.0, on .NET Framework 4.8, through `nunit3-console` under Mono | Checked on a fixture, on Linux |
+| The same on Windows: .NET 10, and .NET Framework 4.8 through `dotnet test` and through `nunit3-console` with its own agent process | Checked by the Windows CI job, on the fixture (the check is written; its first run is pending) |
+| Visual Studio's `vstest.console.exe`, ReSharper, Rider | Never run. They call NUnit the same way, so expected to work |
+| A real application's tests | **Never run.** Tell the person, and report exactly what happened |
+
+On modern .NET, SQL sent through EF Core during a test is shown too. On .NET Framework it is not:
+there, calls and lines only.
+
+1. **Build the test project**, in Debug, with portable `.pdb` files (that is where file names and
+   line numbers come from). Build the test project, not only the application: the tests load the
+   copies of the application's assemblies that sit in the test project's own build folder.
+
+   SDK-style project (`<Project Sdk=`), modern .NET or `net48`:
+
+   ```bash
+   dotnet build tests/Shop.Tests -p:DebugType=portable
+   ```
+
+   Old-style .NET Framework project (on Windows; `msbuild` as in
+   [dotnet-work.md](dotnet-work.md#what-the-machine-needs)):
+
+   ```powershell
+   msbuild YourApp.sln /restore /p:Configuration=Debug /p:DebugType=portable
+   ```
+
+2. **Find the command that runs the tests, and run it once without Veyr.** It must not build. Keep
+   it to the tests of the code in question with a filter: a whole suite makes a page nobody reads.
+
+   | The test project | Command (run from the repository root) |
+   |---|---|
+   | SDK-style | `dotnet test tests/Shop.Tests --no-build --filter "FullyQualifiedName~Shop.Tests.Basket"`. With more than one target framework, add `-f net48` (or `-f net8.0`) |
+   | Old-style, with `NUnit3TestAdapter` (its `NUnit3.TestAdapter.dll` is in the build folder) | `dotnet test tests\Shop.Tests\bin\Debug\Shop.Tests.dll --filter "FullyQualifiedName~Shop.Tests.Basket"` |
+   | Old-style, with the `NUnit.ConsoleRunner` package | `packages\NUnit.ConsoleRunner.3.17.0\tools\nunit3-console.exe tests\Shop.Tests\bin\Debug\Shop.Tests.dll --where "class =~ Basket" --noresult`, with the real package folder |
+
+   Note what it prints: how many tests passed and failed. A failing test is still recorded, and its
+   step shows the failure, but tell the person. `dotnet test` on a solution runs its test projects
+   at the same time: name **one** test project, or one test `.dll`.
+
+3. **Find the assemblies to record.** List the test project's build folder (`bin/Debug/net48/`,
+   `bin/Debug/net8.0/`, or for an old-style project `bin/Debug/`). Record the **test assembly**
+   (named after the test `.csproj`) and the project's own assemblies in **that** folder. Not
+   packages (`nunit.framework.dll`, `Microsoft.*.dll`, `Moq.dll`), not `NUnit3.TestAdapter.dll`.
+   Write one glob that matches them, for example `Shop.*.dll`, or list them one by one.
+
+4. **Write `veyr/veyr.config.json`**, and exclude the folder:
+
+   ```bash
+   cd <repository root>
+   mkdir veyr
+   echo "veyr/" >> .git/info/exclude
+   ```
+
+   In PowerShell the last line is `Add-Content .git\info\exclude "veyr/"`.
+
+   ```json
+   {
+     "dotnet": { "weave": ["../tests/Shop.Tests/bin/Debug/net48/Shop.*.dll"] },
+     "steps": {
+       "run": "dotnet test ../tests/Shop.Tests --no-build -f net48 --filter \"FullyQualifiedName~Shop.Tests.Basket\""
+     },
+     "sources": { "include": ["**/*.cs"] }
+   }
+   ```
+
+   `run` is the command of item 2, with its paths made relative to `veyr/`. Paths in `weave` are
+   relative to `veyr/` too. `run` goes through the system shell (`cmd.exe` on Windows): a quote
+   inside it is written `\"`, as above.
+
+5. Step 1's two `dotnet build` commands for the recorder must have been run on this machine.
+
+Now go to [Step 4](#step-4-record). Run `veyr record` from inside `veyr/`. It prints one line more
+than shown there, which says the tests were found:
+
+```
+veyr: Shop.Tests.dll: NUnit 3.14.0 tests: each test is a step, each fixture a scenario
+```
+
+- The tests run **one at a time** while recording: Veyr removes `[Parallelizable]` from the copy it
+  records, because steps from two tests at once would mix. The project's files are not touched.
+- `veyr record` exits with the test command's exit code: non-zero when a test failed.
+- Strong-named test or application assemblies lose their signature in the recorded copy. .NET
+  Framework does not check it for a full-trust test run, and modern .NET never does; never run on a
+  real project.
+- On a Windows virtual machine, work in a folder on the virtual machine's own disk (`C:\work\…`),
+  not in a folder shared from the host. .NET Framework treats assemblies on a network share
+  differently; that has not been tried.
+
 ## The .NET part (modern .NET)
 
 Checked on ASP.NET Core with EF Core. Do every item.
@@ -510,13 +615,30 @@ Lines you did not configure are normal: `browser` is the page's own JavaScript, 
 Playwright; a server named after the project's folder is one that Playwright's `webServer`
 started; `scenarios` or `tests` is whatever ran the steps.
 
+Path D's report has two processes, and steps named after the tests:
+
+```
+Processes that reported (inside steps):
+  tests (server): 34 calls, 5 files
+  nunit (runner): the scenarios and steps
+
+1. BasketTests  [passed]
+  1.1 Subtotal_adds_every_line
+      tests: 2 files; BasketTests.StartWithTea, BasketTests.Subtotal_adds_every_line, Basket.Add ×2, Basket.Subtotal
+```
+
+`tests` is the process the tests ran in, with the application code they called; it counts as the
+server in the list below. `nunit` reported the scenarios and steps. A test that failed has
+`[FAILED]` and an `error:` line.
+
 Check each line of this list. Every "no" has a row in the table below.
 
 1. Is there at least one scenario, and does each have its steps?
 2. Does it say `Problems: none`?
 3. Is every process you put under `processes` listed, **without** the word `NOTHING`?
 4. For a server: does its line show **calls** and **files**? (Its own functions were recorded.)
-5. For a server on Node or modern .NET: does its line show **requests received**?
+5. For a server on Node or modern .NET: does its line show **requests received**? (Path D: there
+   are no requests; skip this.)
 6. Does each step that reaches the server list functions of the application? A step reached the
    server when it has a `requests:` or `received:` line. A step that only checks what is on the
    page (`expect(…)`) says `nothing was recorded in this step`, and that is normal.
@@ -543,6 +665,10 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 | Functions are listed but `0 files` in the summary, or C# files are missing | `sources.include` matches nothing, or the build writes `/_/…` paths into the `.pdb` | Use `"**/*.cs"`. Build without `ContinuousIntegrationBuild` |
 | A step lists no application functions, others do | That step did not reach the server, or it only ran code that is not a named function | `veyr report --step <id>` shows what the step did |
 | The run is very slow, or the report shows thousands of calls in one step | A function called in a tight loop | .NET: leave the assembly that holds it out of `weave`. Tell the person |
+| Path D: `NO SCENARIO WAS RECORDED`, and `veyr record` printed no `NUnit … tests` line | The test assembly is not in `weave`, or it does not reference NUnit 3 or later | Add the test `.dll` from the test project's build folder to `weave`. NUnit 2 is not supported |
+| Path D: the `NUnit … tests` line was printed, and still no scenario | No test ran: the filter matched nothing, or the command built the project (which put the original assemblies back) | Run the `steps.run` command by hand from `veyr/` and read how many tests ran. Keep `--no-build` |
+| Path D: steps, but they list only test methods, or `tests` says `NOTHING` | The application's assemblies that were rewritten are not the ones the tests load | Point `weave` at the test project's build folder, not the application's |
+| Path D: `dotnet test` says `testhost.net48.exe` cannot be found, or `The net-4.8 framework is not available` | A .NET Framework test run on macOS or Linux | Run it on Windows (question 8) |
 | An error this table does not have | | Run again with the environment variable `VEYR_DEBUG=1` and give the person the whole output |
 
 ## Step 6: hand over
@@ -562,7 +688,8 @@ to look at first: either a scenario is missing, or the code cannot be reached.
 
 - `.veyr/` (or the folder given with `--out`) holds the recording and the page. Delete it freely.
 - The `veyr/` folder and the lines in `.git/info/exclude` are yours to remove. Playwright writes
-  `test-results/` beside its config; that is safe to delete too.
+  `test-results/` beside its config; that is safe to delete too. `dotnet test` may write
+  `TestResults/`, and `nunit3-console` `TestResult.xml`, where they ran: safe to delete.
 - Whatever the application itself wrote while it ran (a database file, an outbox folder, logs)
   is still there. Tell the person where, and leave it.
 - .NET: Veyr rewrites the assemblies in `bin/` and puts the originals back when the run ends, also
@@ -600,7 +727,8 @@ in, not from the config file's folder. Run from the config's folder and the two 
   row, an effect).
 - It does not record parallel test workers.
 - It does not record code in Python, Java, Go, Ruby or PHP.
-- It does not use C# tests, vitest, jest or Cypress as a step source.
+- It does not use xUnit, MSTest, Reqnroll, vitest, jest or Cypress tests as a step source. NUnit
+  (3 and later) it does: Path D.
 - On Windows it is checked in CI on its own fixtures only, and it has never run on .NET Framework
   or on a real .NET application. [dotnet-setup.md](dotnet-setup.md) is the
   guide for a first session there.

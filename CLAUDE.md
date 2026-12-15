@@ -18,6 +18,7 @@ you, start at [`docs/dotnet-work.md`](docs/dotnet-work.md).
 | `packages/veyr` | The command line, collector, Node and Playwright recorders, builder, viewer, `veyr report` |
 | `recorders/dotnet` | Weaver (`Veyr.Weaver`), runtime (`Veyr.Recorder`), startup hook, fixtures, checks |
 | `fixtures/shop`, `fixtures/cjs` | Small applications that `pnpm test:fixtures` records |
+| `recorders/dotnet/fixtures/Shop.Basket*` | A library and its NUnit tests, on `net48` and `net10.0`, built once per NUnit version (3, 4, 5); `e2e/nunit.mjs` records them |
 | `examples/custom-provider` | A project's own provider, in JavaScript and in Python |
 | `docs/plan.md` | **Status, decisions and what to do next.** Read "Where it stands" and "What to do next" first |
 | `docs/format.md`, `schema/` | The recording format; the schema is generated |
@@ -36,7 +37,7 @@ pnpm check                       # format, lint, build, types, unit tests, fixtu
 pnpm test                        # unit tests only
 pnpm test:fixtures               # records fixtures/ with the built command line (needs Chromium)
 pnpm schema                      # regenerate schema/events.schema.json from format.ts
-recorders/dotnet/e2e/run.sh      # the .NET checks: build, weave, about 70 assertions (needs the .NET 10 SDK)
+recorders/dotnet/e2e/run.sh      # the .NET checks: build, weave, about 80 assertions (needs the .NET 10 SDK)
 ```
 
 Needs Node 22.15 or later, pnpm (through corepack), Playwright's Chromium
@@ -168,6 +169,9 @@ Two faults were found that way that no test inside the repository had caught.
   allow in the environment's network settings.
 - Without the .NET SDK you can still work on everything outside `recorders/dotnet`; say in the
   pull request that `run.sh` was not run. CI runs it.
+- The .NET Framework build of the NUnit fixture runs under Mono (`nunit3-console --inprocess`); the
+  hook installs Mono from Ubuntu's archive when it can. Without Mono, `run.sh` skips that part with a
+  `SKIP` line, and the Windows job runs it.
 - If `pnpm test:fixtures` fails on a missing shared library, Chromium is there but the system
   libraries it needs are not: `pnpm exec playwright install-deps chromium` (needs root).
 - Without Chromium, `pnpm test:fixtures` fails. Run `pnpm format:check && pnpm lint &&

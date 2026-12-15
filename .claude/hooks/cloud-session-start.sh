@@ -50,12 +50,18 @@ dotnet_part() {
   if ! dotnet --list-sdks 2> /dev/null | grep -q '^10\.'; then
     if ! { curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh &&
       quiet timeout 300 bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$DOTNET_ROOT"; }; then
-      say ".NET 10 SDK: NOT installed, so recorders/dotnet cannot be built or checked here. Allow dot.net, builds.dotnet.microsoft.com and api.nuget.org, or install the SDK in the environment's setup script."
-      return 1
+      # Ubuntu's own archive carries the SDK too, from hosts a cloud session usually reaches.
+      if [ "$(id -u)" = 0 ] && command -v apt-get > /dev/null 2>&1 && quiet apt-get update -q &&
+        DEBIAN_FRONTEND=noninteractive quiet apt-get install -y -q dotnet-sdk-10.0; then
+        unset DOTNET_ROOT
+      else
+        say ".NET 10 SDK: NOT installed, so recorders/dotnet cannot be built or checked here. Allow dot.net, builds.dotnet.microsoft.com and api.nuget.org, or install the SDK in the environment's setup script."
+        return 1
+      fi
     fi
   fi
   # Later commands in the session need the same PATH.
-  if [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -qs 'DOTNET_ROOT' "$CLAUDE_ENV_FILE"; then
+  if [ -n "${DOTNET_ROOT:-}" ] && [ -n "${CLAUDE_ENV_FILE:-}" ] && ! grep -qs 'DOTNET_ROOT' "$CLAUDE_ENV_FILE"; then
     {
       echo "export DOTNET_ROOT=\"$DOTNET_ROOT\""
       echo "export PATH=\"$DOTNET_ROOT:\$PATH\""
@@ -70,11 +76,24 @@ dotnet_part() {
   fi
 }
 
+# Mono runs the .NET Framework build of the NUnit fixture (recorders/dotnet/e2e/nunit.mjs). Optional.
+mono_part() {
+  if ! command -v mono > /dev/null 2>&1 && [ "$(id -u)" = 0 ] && command -v apt-get > /dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive quiet apt-get install -y -q --no-install-recommends mono-runtime mono-devel
+  fi
+  if command -v mono > /dev/null 2>&1; then
+    say "mono: ready (the NUnit check runs the .NET Framework fixture too)"
+  else
+    say "mono: NOT installed; the NUnit check skips .NET Framework here (CI runs it)"
+  fi
+}
+
 main() {
   cd "$root" || { say "cannot cd to $root"; return; }
   node_part || return
   chromium_part
   dotnet_part
+  mono_part
 }
 
 main 2>&1

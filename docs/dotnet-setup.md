@@ -22,8 +22,9 @@ at the browser, an agent uses a script or a Playwright test instead
 | Modern .NET (ASP.NET Core, EF Core on SQLite), one small fixture, macOS | Checked: calls, lines, requests, SQL, a browser linked through to C# |
 | Modern .NET on a **real application** | **Never run.** Part 2 |
 | SQL through `Microsoft.Data.SqlClient` / `System.Data.SqlClient` without EF Core | Subscribed to, **never run** (there was no SQL Server) |
-| **.NET Framework 4.x** | **Never run, and only partly built.** Part 3 says what to expect |
-| C# test projects (xUnit, NUnit, MSTest, Reqnroll, SpecFlow) as the source of steps | **Not built.** Part 4 lists what is needed to build it |
+| **.NET Framework 4.x**, a web application | **Never run, and only partly built.** Part 3 says what to expect |
+| NUnit tests as the source of steps (NUnit 3, 4, 5), on modern .NET and on .NET Framework 4.8 | Checked on a fixture: on Linux (`dotnet test`; `nunit3-console` under Mono for .NET Framework), and in the Windows CI job. **Never run on a real project.** [using-veyr.md](using-veyr.md), Path D, is the procedure |
+| C# test projects in xUnit, MSTest, Reqnroll, SpecFlow as the source of steps | **Not built.** Part 4 lists what is needed to build it |
 
 Do the parts in order. Each one removes a doubt the next one depends on.
 
