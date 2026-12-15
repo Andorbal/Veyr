@@ -571,5 +571,6 @@ in, not from the config file's folder. Run from the config's folder and the two 
 - It does not record parallel test workers.
 - It does not record code in Python, Java, Go, Ruby or PHP.
 - It does not use C# tests, vitest, jest or Cypress as a step source.
-- It has not been run on Windows or on .NET Framework. [dotnet-setup.md](dotnet-setup.md) is the
+- On Windows it is checked in CI on its own fixtures only, and it has never run on .NET Framework
+  or on a real .NET application. [dotnet-setup.md](dotnet-setup.md) is the
   guide for a first session there.

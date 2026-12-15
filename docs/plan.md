@@ -20,7 +20,7 @@ says where the build stands, and the rest is kept as the reasoning.
 | 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold. `veyr report` prints a recording as text, and `docs/using-veyr.md` is the procedure for setting a project up; three small-model agents followed it cold on copies of the fixtures |
 | 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
 | 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). No `Veyr.Sdk`, no xUnit / Reqnroll step sources, no SQL Server row observer, and no real application yet |
-| 7 .NET Framework | Not started, and untested: it needs a Windows machine. `docs/dotnet-setup.md` is the guide for the first session there: what to set up, what to expect, what to bring back |
+| 7 .NET Framework | Not started, and untested. Veyr itself now runs on Windows: the CI job there passes the unit tests, the Node fixture recordings and both .NET fixture recordings (modern .NET), after three faults it found were fixed. `docs/dotnet-setup.md` is the guide for the first session on .NET Framework: what to set up, what to expect, what to bring back |
 | 8 For other people | Not started. Nothing is published |
 
 What changed from the plan while building:
@@ -76,18 +76,18 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
 **Needs Windows.** A cloud session cannot do these directly; the `windows` job in CI can run
 whatever is scripted:
 
-8. **Make the Windows CI job pass**, if it does not: it is the first time Veyr runs there.
-9. **.NET Framework 4.x**: a `net48` fixture in CI (the Windows runner has the Framework, MSBuild
-   and IIS Express), then the weave on it, then the request module (`IHttpModule`), then SQL
+8. **.NET Framework 4.x**: a `net48` fixture in the Windows CI job (the runner has the Framework
+   and MSBuild; a self-hosted OWIN fixture needs nothing more, and whether IIS Express is there
+   has not been looked at), then the weave on it, then the request module (`IHttpModule`), then SQL
    (an EF6 interceptor first). `docs/dotnet-spike.md`, ".NET Framework 4.x", has the design and
    says which part must be proven first.
 
 **Needs Andrew, or an application only he has:**
 
-10. Facts about his C# application (`docs/dotnet-setup.md`, Part 4): they decide the order of 1, 2
-    and 9.
-11. A first recording of a real ASP.NET Core application and of a real .NET Framework one.
-12. Three unlike pull requests reviewed with Veyr, and what was missing from each page.
+9. Facts about his C# application (`docs/dotnet-setup.md`, Part 4): they decide the order of 1, 2
+   and 8.
+10. A first recording of a real ASP.NET Core application and of a real .NET Framework one.
+11. Three unlike pull requests reviewed with Veyr, and what was missing from each page.
 
 ## Decisions (Andrew, 2026-12-14)
 

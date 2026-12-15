@@ -177,9 +177,10 @@ lines ran, then puts the originals back, also when you stop the run with Ctrl-C.
 - Not done yet: test projects as the source of steps (xUnit, NUnit, MSTest, Reqnroll), .NET
   Framework, and anything but a small fixture. Steps come from Playwright, `veyr explore`, or the SDK.
 
-[docs/dotnet-setup.md](docs/dotnet-setup.md) is the step-by-step guide for a real .NET project and
-for a Windows machine, neither of which Veyr has been run on yet. It says what to expect at each
-stage, on .NET Framework too, and what to bring back when a stage fails.
+Veyr's checks run on Windows in CI, on the fixtures. It has not yet recorded a real .NET
+application, and nothing has run on .NET Framework. [docs/dotnet-setup.md](docs/dotnet-setup.md) is
+the guide for a first session with either: what to expect at each stage, and what to bring back
+when a stage fails.
 
 ## When your app does something Veyr cannot see
 

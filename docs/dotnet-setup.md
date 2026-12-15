@@ -1,7 +1,7 @@
 # Setting up a .NET project, and a Windows machine
 
-This is a field guide for the parts of Veyr that have never been run where they are needed: on
-Windows, on a real .NET application, and on .NET Framework. It says what to install, what to write,
+This is a field guide for the parts of Veyr that have not been run where they are needed: on a
+Windows machine of your own, on a real .NET application, and on .NET Framework. It says what to install, what to write,
 what you should see at each stage, and what to bring back when a stage fails. A failure here is a
 finding, not a mistake on your side.
 
@@ -10,7 +10,7 @@ finding, not a mistake on your side.
 | | State |
 |---|---|
 | Veyr's command line on macOS | Checked on every commit (`pnpm check`) |
-| Veyr's command line on **Windows** | **Never run.** Part 1 is the check |
+| Veyr's command line on **Windows** | Checked in CI on every pull request, on the fixtures only (Windows Server 2025, Node 24, .NET 10): the four checks of Part 1. Never on a person's machine: Part 1 is still the first thing to do on yours |
 | Modern .NET (ASP.NET Core, EF Core on SQLite), one small fixture, macOS | Checked: calls, lines, requests, SQL, a browser linked through to C# |
 | Modern .NET on a **real application** | **Never run.** Part 2 |
 | SQL through `Microsoft.Data.SqlClient` / `System.Data.SqlClient` without EF Core | Subscribed to, **never run** (there was no SQL Server) |
@@ -66,16 +66,21 @@ Run these four, in this order, from `C:\work\veyr`. Each prints one line when it
 | `dotnet build recorders\dotnet\fixtures\Shop.Api` then `node recorders\dotnet\e2e\record.mjs` | `PASS  veyr record weaves, records and restores the .NET fixture` | Weaving in place, the startup hook, restoring the build output |
 | `node recorders\dotnet\e2e\browser.mjs` | `PASS  a click in the browser is linked through to C# and SQL` | The whole chain on modern .NET |
 
-**If one fails on Windows, stop there and bring back its full output.** The likely places, from
-reading the code rather than running it:
+All four pass in CI on a clean Windows runner. **If one fails on your machine, stop there and bring
+back its full output**: the difference between your machine and the runner is the finding. The
+places where the two are most likely to differ:
 
 - An application Veyr started is still running afterwards (look for a leftover `node` or `dotnet`
-  process, or a port still in use). Stopping a process tree is done with `taskkill /T /F` on Windows
-  and that line has never executed.
-- "0 files" or nothing recorded, with no error: a path comparison that mixes `C:\…` and `C:/…`, or
-  differs only in the case of the drive letter.
-- The .NET checks: file paths inside the `.pdb` are Windows paths, which the recorder is written to
-  handle and has never been given.
+  process, or a port still in use). Antivirus or a locked file can get in the way of stopping a
+  process tree and of putting the original assemblies back.
+- "0 files" or nothing recorded, with no error: a repository on another drive than the one Veyr
+  is on, a path with a space in it, or a folder reached through a junction or a mapped drive.
+- `npx` cannot start a tool that pnpm installed (`Cannot find module '…\@playwright\test\cli.js'`):
+  use `pnpm exec` in a pnpm project.
+
+Three faults were found and fixed by the first CI runs on Windows: the build script built nothing
+(single quotes in a `package.json` script), every step named Veyr's own file as its source
+(Windows stack frames were misread), and `npx` could not start Playwright in the fixtures.
 
 `recorders/dotnet/e2e/run.sh` (the complete .NET check, 70 or so assertions) is a bash script. It
 should run under Git Bash; it has not been tried there.
