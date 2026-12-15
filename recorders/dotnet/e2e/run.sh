@@ -27,6 +27,8 @@ dotnet build fixtures/Edge -c Release -v q --nologo | tail -3
 for nunit in 3.14.0 4.6.1 5.0.0; do
   dotnet build fixtures/Shop.Basket.Tests -p:NUnitVersion=$nunit -v q --nologo | tail -3
 done
+# The solution: the test projects above (with their default NUnit version) and one on net8.0.
+dotnet build fixtures/Shop.Tests.sln -v q --nologo | tail -3
 
 weave() { dotnet src/Veyr.Weaver/bin/Release/net10.0/Veyr.Weaver.dll "$@"; }
 
@@ -77,6 +79,21 @@ cp -R fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0 out/nunit-woven-n
 weave out/nunit-woven-net10/Shop.Basket.Tests.dll > /dev/null
 ! grep -q 'NUnit' out/nunit-library.txt && echo "PASS  a library the tests use is not taken for a test assembly"
 
+# A batch, as veyr record runs the weaver: the same library in two bin folders is woven once, then copied.
+cp -R fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0 out/batch-a
+cp -R fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0 out/batch-b
+here=$(pwd -W 2>/dev/null || pwd)   # Git Bash: a path the weaver (a Windows program) can open
+printf '%s\n' "$here/out/batch-a/Shop.Basket.dll" "$here/out/batch-b/Shop.Basket.dll" "$here/out/batch-b/missing.dll" > out/batch.txt
+weave --batch out/batch.txt > out/batch-weave.txt
+grep -q "^##veyr ok .*batch-a.Shop.Basket.dll" out/batch-weave.txt && grep -q "^##veyr ok .*batch-b.Shop.Basket.dll" out/batch-weave.txt \
+  && grep -q "^##veyr failed .*missing.dll" out/batch-weave.txt && grep -q "its result copied" out/batch-weave.txt \
+  && cmp -s out/batch-a/Shop.Basket.dll out/batch-b/Shop.Basket.dll && test -f out/batch-b/Shop.Basket.dll.veyr-orig \
+  && echo "PASS  a batch weaves each assembly, copies a repeat's result, and says which failed" \
+  || { echo "FAIL  the batch weave:"; cat out/batch-weave.txt; exit 1; }
+weave --batch out/batch.txt --restore > /dev/null
+cmp -s out/batch-b/Shop.Basket.dll fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0/Shop.Basket.dll && ! test -f out/batch-b/Shop.Basket.dll.veyr-orig \
+  && echo "PASS  a batch restores the originals" || { echo "FAIL  the batch restore"; exit 1; }
+
 echo "== edge cases: the same output woven and unwoven"
 for configuration in Debug Release; do
   dotnet "out/edge-$configuration/Edge.dll" > "out/edge-$configuration.txt" 2>&1
@@ -102,6 +119,9 @@ node e2e/browser.mjs
 
 echo "== NUnit tests as the source of steps"
 node e2e/nunit.mjs
+
+echo "== a solution's test projects, all at once"
+node e2e/solution.mjs
 
 for flag in "$@"; do
   case "$flag" in

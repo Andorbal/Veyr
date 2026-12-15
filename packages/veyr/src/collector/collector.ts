@@ -5,6 +5,12 @@
  * Filing rule: what a provider has sent since its last `marked` belongs to
  * the step (or gap between steps) that is closing now. At every boundary the
  * collector asks each provider for a `marked`, so nothing is filed by guesswork.
+ *
+ * One scenario at a time: when several processes report scenarios (a test run
+ * over many test projects starts one process per project, at once), a
+ * `scenario.start` that arrives while another provider's scenario is open is
+ * not answered until that scenario ends. Its sender waits for the answer
+ * anyway, so the processes take turns, a scenario each.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -128,6 +134,9 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
   let scenario = -1;
   let step = -1;
   let stepOpen = false;
+  /** The provider whose scenario is open, and the scenario starts waiting for it to end. */
+  let owner: Connection | null = null;
+  const waiting: { connection: Connection; event: ProviderEvent }[] = [];
   let markSeq = 0;
   let queue: Promise<void> = Promise.resolve();
   const stats: Omit<ProviderStats, 'provider' | 'process' | 'kind'>[] = [];
@@ -199,13 +208,25 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
     }
   };
 
+  /** The open scenario is over: let the next provider that is waiting start its own. */
+  const release = (): void => {
+    owner = null;
+    const next = waiting.shift();
+    if (next) queue = queue.then(() => onBoundary(next.connection, next.event));
+  };
+
   const onBoundary = async (connection: Connection, event: ProviderEvent): Promise<void> => {
     if (event.type === 'scenario.start') {
+      if (owner && owner !== connection && owner.socket && !owner.socket.destroyed) {
+        waiting.push({ connection, event });
+        return;
+      }
       // Whatever ran before this scenario: start-up, or the gap after the last one.
       await gather(connection, scenario, -1);
       scenario = meta.scenarios.push({ title: event.title, source: event.source, steps: [] }) - 1;
       step = -1;
       stepOpen = false;
+      owner = connection;
       tell(connection, { type: 'done', of: 'scenario.start' });
     } else if (event.type === 'step.start') {
       const current = meta.scenarios[scenario];
@@ -235,6 +256,7 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
       await gather(null, scenario, stepOpen ? step : -1);
       stepOpen = false;
       tell(connection, { type: 'done', of: 'scenario.end' });
+      if (owner === connection) release();
     }
   };
 
@@ -307,10 +329,17 @@ export async function startCollector(options: CollectorOptions): Promise<Collect
       }
     });
     const gone = (): void => {
+      if (!connection.socket) return;
       connection.socket = null;
       // Anyone waiting on this provider stops waiting; what it sent is kept.
       for (const resolve of connection.marked.values()) resolve();
       connection.marked.clear();
+      for (let i = waiting.length - 1; i >= 0; i--)
+        if (waiting[i]?.connection === connection) waiting.splice(i, 1);
+      // A process that ended inside its scenario (it crashed, or was killed) no longer holds the others back.
+      queue = queue.then(() => {
+        if (owner === connection) release();
+      });
     };
     socket.on('close', gone);
     socket.on('error', gone);

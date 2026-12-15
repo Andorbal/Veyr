@@ -89,6 +89,59 @@ describe('collector', () => {
     expect(filed.find((f) => f.e.type === 'effect')?.k).toBe(1);
   });
 
+  it('runs one scenario at a time when several processes report scenarios at once', async () => {
+    const collector = await startCollector({ dir: tempDir(), root: '/repo' });
+    const first = connect({
+      provider: 'nunit',
+      process: 'A.Tests',
+      kind: 'runner',
+      collector: collector.address,
+    });
+    const second = connect({
+      provider: 'nunit',
+      process: 'B.Tests',
+      kind: 'runner',
+      collector: collector.address,
+    });
+    await Promise.all([first.ready, second.ready]);
+
+    await first.startScenario('A1');
+    let secondStarted = false;
+    const started = second.startScenario('B1').then(() => (secondStarted = true));
+    first.startStep('a step');
+    first.effect('sql', { text: 'from A' });
+    await first.endStep();
+    // Held back for as long as A's scenario is open.
+    expect(secondStarted).toBe(false);
+    await first.endScenario('passed');
+    await started;
+    second.startStep('b step');
+    second.effect('sql', { text: 'from B' });
+    await second.endStep();
+    await second.endScenario('passed');
+
+    // A process that dies inside its scenario does not hold the others back for ever.
+    await first.startScenario('A2');
+    const third = second.startScenario('B2');
+    await first.close();
+    await third;
+    await second.endScenario('passed');
+    await second.close();
+    const meta = await collector.stop();
+
+    expect(meta.scenarios.map((s) => `${s.title}: ${s.steps.map((step) => step.title).join(', ')}`)).toEqual([
+      'A1: a step',
+      'B1: b step',
+      'A2: ',
+      'B2: ',
+    ]);
+    const { filed } = readRecording(collector.dir);
+    const where = (text: string) =>
+      filed.filter((f) => f.e.type === 'effect' && f.e.text === text).map((f) => [f.s, f.k]);
+    expect(where('from A')).toEqual([[0, 0]]);
+    expect(where('from B')).toEqual([[1, 0]]);
+  });
+
   it('carries on when a provider never answers a mark', async () => {
     const collector = await startCollector({ dir: tempDir(), root: '/repo', markTimeoutMs: 100 });
     const runner = connect({ provider: 'test', collector: collector.address });

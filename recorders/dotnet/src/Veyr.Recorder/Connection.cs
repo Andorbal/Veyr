@@ -88,9 +88,11 @@ namespace Veyr.Recorder
             {
                 entry = null;
             }
-            // The process that runs a project's tests, whatever runner started it, is "tests": the name the
-            // Node recorder gives a test worker too. Its own name (testhost, nunit-agent) says nothing to a reader.
-            if (TestRun.Booted || TestRun.IsTestHost(entry)) return "tests";
+            // The process that runs a project's tests, whatever runner started it, is named after the test
+            // assembly when it was woven, else "tests" (the Node recorder's name for a test worker too). Its own
+            // name (testhost, nunit-agent) says nothing to a reader.
+            if (TestRun.Booted) return TestRun.AssemblyName ?? "tests";
+            if (TestRun.IsTestHost(entry)) return "tests";
             return entry ?? "dotnet";
         }
 

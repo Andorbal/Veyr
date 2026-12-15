@@ -2,7 +2,7 @@
   <!-- A library with unit tests, built for .NET Framework and for modern .NET: what the NUnit step source
        records. Plain C# that compiles on both, so the same lines run on both. -->
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+    <TargetFrameworks>net10.0;net8.0;net48</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

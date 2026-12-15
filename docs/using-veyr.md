@@ -329,6 +329,8 @@ for the length of the recording, as it does the application's assemblies, and pu
 | NUnit 3.14, 4.6 and 5.0, on .NET 10, through `dotnet test` | Checked on a fixture, on Linux |
 | NUnit 3.14, 4.6 and 5.0, on .NET Framework 4.8, through `nunit3-console` under Mono | Checked on a fixture, on Linux |
 | The same on Windows: .NET 10, and .NET Framework 4.8 through `dotnet test` and through `nunit3-console` with its own agent process | Checked by the Windows CI job, on the fixture (the check is written; its first run is pending) |
+| A solution's test projects at once: one on .NET 8 and NUnit 3, one on .NET 10 and on .NET Framework 4.8, three test processes at the same time, one config | Checked on a fixture, on Linux (`net48` under Mono). On Windows through `dotnet test` on the solution: written, first run pending |
+| Old-style test projects run by `dotnet test` naming several `.dll` files, or by `vstest.console.exe` | Never run |
 | Visual Studio's `vstest.console.exe`, ReSharper, Rider | Never run. They call NUnit the same way, so expected to work |
 | A real application's tests | **Never run.** Tell the person, and report exactly what happened |
 
@@ -352,26 +354,37 @@ there, calls and lines only.
    msbuild YourApp.sln /restore /p:Configuration=Debug /p:DebugType=portable
    ```
 
-2. **Find the command that runs the tests, and run it once without Veyr.** It must not build. Keep
-   it to the tests of the code in question with a filter: a whole suite makes a page nobody reads.
+2. **Choose the tests.** A page is read step by step, so record the tests that reach the change, not
+   the whole suite: the test projects that use the changed projects, narrowed with a filter where a
+   project has many tests. Ask the person when it is not clear. Many test projects in one recording
+   are fine: each fixture becomes a scenario, whichever project it is in.
 
-   | The test project | Command (run from the repository root) |
+3. **Find the command that runs those tests, and run it once without Veyr.** It must not build.
+
+   | The tests | Command (run from the repository root) |
    |---|---|
-   | SDK-style | `dotnet test tests/Shop.Tests --no-build --filter "FullyQualifiedName~Shop.Tests.Basket"`. With more than one target framework, add `-f net48` (or `-f net8.0`) |
-   | Old-style, with `NUnit3TestAdapter` (its `NUnit3.TestAdapter.dll` is in the build folder) | `dotnet test tests\Shop.Tests\bin\Debug\Shop.Tests.dll --filter "FullyQualifiedName~Shop.Tests.Basket"` |
-   | Old-style, with the `NUnit.ConsoleRunner` package | `packages\NUnit.ConsoleRunner.3.17.0\tools\nunit3-console.exe tests\Shop.Tests\bin\Debug\Shop.Tests.dll --where "class =~ Basket" --noresult`, with the real package folder |
+   | One SDK-style test project | `dotnet test tests/Shop.Tests --no-build --filter "FullyQualifiedName~Shop.Tests.Basket"`. With more than one target framework, add `-f net48` (or `-f net8.0`) for one of them, or leave it out for each |
+   | Several, or all, SDK-style test projects, on any mix of `net48` and `net8.0` | `dotnet test YourApp.sln --no-build --filter "…"`. It starts one test process per project and framework, at the same time; Veyr records them a fixture at a time (the others wait) |
+   | Old-style test projects, with `NUnit3TestAdapter` (its `NUnit3.TestAdapter.dll` is in the build folder) | `dotnet test tests\Shop.Tests\bin\Debug\Shop.Tests.dll tests\Shop.Web.Tests\bin\Debug\Shop.Web.Tests.dll --filter "…"`: one or more test `.dll` files (several never run) |
+   | Old-style, with the `NUnit.ConsoleRunner` package | `packages\NUnit.ConsoleRunner.3.17.0\tools\nunit3-console.exe tests\Shop.Tests\bin\Debug\Shop.Tests.dll --where "class =~ Basket" --noresult`, with the real package folder; it takes several `.dll` files too |
+
+   A solution with both kinds: a `dotnet test` for each kind, joined with `&&` in one command
+   (`&&` stops at the first failing test run; put the runs in a small script if every one must run).
 
    Note what it prints: how many tests passed and failed. A failing test is still recorded, and its
-   step shows the failure, but tell the person. `dotnet test` on a solution runs its test projects
-   at the same time: name **one** test project, or one test `.dll`.
+   step shows the failure, but tell the person.
 
-3. **Find the assemblies to record.** List the test project's build folder (`bin/Debug/net48/`,
-   `bin/Debug/net8.0/`, or for an old-style project `bin/Debug/`). Record the **test assembly**
-   (named after the test `.csproj`) and the project's own assemblies in **that** folder. Not
+4. **Find the assemblies to record.** Tests load the copies of the application's assemblies in
+   **their own** build folder (`bin/Debug/net48/`, `bin/Debug/net8.0/`, or `bin/Debug/` for an
+   old-style project), so those are the ones to rewrite. Record, in each test project's build folder,
+   the **test assembly** (named after the test `.csproj`) and the project's own assemblies. Not
    packages (`nunit.framework.dll`, `Microsoft.*.dll`, `Moq.dll`), not `NUnit3.TestAdapter.dll`.
-   Write one glob that matches them, for example `Shop.*.dll`, or list them one by one.
+   One glob covers every test project when the project's assemblies share a prefix:
+   `../tests/*/bin/Debug/**/Shop.*.dll`, or `../**/*.Tests/bin/Debug/**/Shop.*.dll` when test projects
+   sit beside the code. A list of globs works too. A library copied into twenty build folders is
+   rewritten once and the result copied.
 
-4. **Write `veyr/veyr.config.json`**, and exclude the folder:
+5. **Write `veyr/veyr.config.json`**, and exclude the folder:
 
    ```bash
    cd <repository root>
@@ -383,29 +396,36 @@ there, calls and lines only.
 
    ```json
    {
-     "dotnet": { "weave": ["../tests/Shop.Tests/bin/Debug/net48/Shop.*.dll"] },
+     "dotnet": { "weave": ["../tests/*/bin/Debug/**/Shop.*.dll"] },
      "steps": {
-       "run": "dotnet test ../tests/Shop.Tests --no-build -f net48 --filter \"FullyQualifiedName~Shop.Tests.Basket\""
+       "run": "dotnet test ../Shop.sln --no-build --filter \"FullyQualifiedName~Shop.Tests.Basket\""
      },
      "sources": { "include": ["**/*.cs"] }
    }
    ```
 
-   `run` is the command of item 2, with its paths made relative to `veyr/`. Paths in `weave` are
+   `run` is the command of item 3, with its paths made relative to `veyr/`. Paths in `weave` are
    relative to `veyr/` too. `run` goes through the system shell (`cmd.exe` on Windows): a quote
    inside it is written `\"`, as above.
 
-5. Step 1's two `dotnet build` commands for the recorder must have been run on this machine.
+6. Step 1's two `dotnet build` commands for the recorder must have been run on this machine.
 
-Now go to [Step 4](#step-4-record). Run `veyr record` from inside `veyr/`. It prints one line more
-than shown there, which says the tests were found:
+Now go to [Step 4](#step-4-record). Run `veyr record` from inside `veyr/`. It prints a line for each
+test assembly found, with how many build folders it is in:
 
 ```
-veyr: Shop.Tests.dll: NUnit 3.14.0 tests: each test is a step, each fixture a scenario
+veyr: recording 46 .NET assemblies (9 different): Shop.Core.dll, Shop.Data.dll, Shop.Tests.dll, …
+veyr: Shop.Tests.dll (2 copies): NUnit 3.14.0 tests: each test is a step, each fixture a scenario
 ```
+
+Each different assembly is rewritten once; how long that takes on a large solution has not been
+measured. The test run takes longer than without Veyr, mostly because the tests run one at a time.
 
 - The tests run **one at a time** while recording: Veyr removes `[Parallelizable]` from the copy it
   records, because steps from two tests at once would mix. The project's files are not touched.
+  Test processes that run at once (one per test project) take turns, a fixture each.
+- Each test process is named after its test project and framework on the page:
+  `Shop.Tests/net48`, `Shop.Tests/net8.0`. A project built for both shows as two.
 - `veyr record` exits with the test command's exit code: non-zero when a test failed.
 - Strong-named test or application assemblies lose their signature in the recorded copy. .NET
   Framework does not check it for a full-trust test run, and modern .NET never does; never run on a
@@ -615,21 +635,21 @@ Lines you did not configure are normal: `browser` is the page's own JavaScript, 
 Playwright; a server named after the project's folder is one that Playwright's `webServer`
 started; `scenarios` or `tests` is whatever ran the steps.
 
-Path D's report has two processes, and steps named after the tests:
+Path D's report has two processes per test project and framework, and steps named after the tests:
 
 ```
 Processes that reported (inside steps):
-  tests (server): 34 calls, 5 files
-  nunit (runner): the scenarios and steps
+  Shop.Basket.Tests/net10.0 (server): 34 calls, 5 files
+  Shop.Basket.Tests/net10.0 (runner): the scenarios and steps
 
 1. BasketTests  [passed]
   1.1 Subtotal_adds_every_line
-      tests: 2 files; BasketTests.StartWithTea, BasketTests.Subtotal_adds_every_line, Basket.Add ×2, Basket.Subtotal
+      Shop.Basket.Tests/net10.0: 2 files; BasketTests.StartWithTea, BasketTests.Subtotal_adds_every_line, Basket.Add ×2, Basket.Subtotal
 ```
 
-`tests` is the process the tests ran in, with the application code they called; it counts as the
-server in the list below. `nunit` reported the scenarios and steps. A test that failed has
-`[FAILED]` and an `error:` line.
+The `server` line is the process the tests ran in, with the application code they called; it counts
+as the server in the list below. The `runner` line is the same process, reporting the scenarios and
+steps. A test that failed has `[FAILED]` and an `error:` line.
 
 Check each line of this list. Every "no" has a row in the table below.
 
@@ -652,8 +672,8 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 | `… did not answer at … within 60 seconds` | The application did not start, `ready` is the wrong URL, or the application takes longer than that to start | Run the `run` command by hand from the `cwd` folder and read its error. Check the port. If it starts, but slowly (a large site under IIS Express): add `"readyTimeout": 300` (seconds) beside `ready`, and make `ready` a URL that is cheap to answer |
 | Windows: `Cannot find module '…\@playwright\test\cli.js'` | `npx` cannot start a Playwright that pnpm installed | Use the project's package manager: `pnpm exec playwright test …` in place of `npx playwright test …` |
 | `dotnet.weave: "…" names no assembly` | The glob matches nothing | List the folder. Check `Debug`, the framework folder name, and that you built |
-| `X.dll is not recorded: … its .pdb is a Windows PDB, which cannot be read` | An old-style .NET Framework project, which writes that format by default | Build with `/p:DebugType=portable` |
-| `X.dll is not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, build once with `-p:DebugType=portable` |
+| `… not recorded: … its .pdb is a Windows PDB, which cannot be read` | An old-style .NET Framework project, which writes that format by default | Build with `/p:DebugType=portable` |
+| `… not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, build once with `-p:DebugType=portable` |
 | `The .NET recorder is not built` | Step 1's two `dotnet build` commands were not run | Run them |
 | A server line says `NOTHING inside any step` | The server ran, but not under Veyr, or its code is outside `sources` | Was something already listening on that port before the run? Stop it. Is the server started by `processes`? Does `sources.include` match its files? |
 | A Node server line says `NOTHING`, and the server is started from built files (`node dist/server.js`) | `dist/` and `build/` are never counted as application code | Start the server with the project's development command, the one that runs the source files (`tsx`, `node src/server.ts`, `npm run dev`) |
@@ -665,9 +685,10 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 | Functions are listed but `0 files` in the summary, or C# files are missing | `sources.include` matches nothing, or the build writes `/_/…` paths into the `.pdb` | Use `"**/*.cs"`. Build without `ContinuousIntegrationBuild` |
 | A step lists no application functions, others do | That step did not reach the server, or it only ran code that is not a named function | `veyr report --step <id>` shows what the step did |
 | The run is very slow, or the report shows thousands of calls in one step | A function called in a tight loop | .NET: leave the assembly that holds it out of `weave`. Tell the person |
-| Path D: `NO SCENARIO WAS RECORDED`, and `veyr record` printed no `NUnit … tests` line | The test assembly is not in `weave`, or it does not reference NUnit 3 or later | Add the test `.dll` from the test project's build folder to `weave`. NUnit 2 is not supported |
+| Path D: `NO SCENARIO WAS RECORDED`, and `veyr record` printed no `NUnit … tests` line | The test assembly is not in `weave`, or it does not reference NUnit 3 or later | Make `weave` match the test `.dll` in the test project's build folder. NUnit 2 is not supported |
+| Path D: a test project is missing from the report | Its test assembly is not in `weave` (no `NUnit … tests` line names it), or the command did not run it | Widen the glob; run the command by hand and read which projects ran |
 | Path D: the `NUnit … tests` line was printed, and still no scenario | No test ran: the filter matched nothing, or the command built the project (which put the original assemblies back) | Run the `steps.run` command by hand from `veyr/` and read how many tests ran. Keep `--no-build` |
-| Path D: steps, but they list only test methods, or `tests` says `NOTHING` | The application's assemblies that were rewritten are not the ones the tests load | Point `weave` at the test project's build folder, not the application's |
+| Path D: steps, but they list only test methods | The application's assemblies that were rewritten are not the ones the tests load | Point `weave` at the test projects' build folders, not the application's |
 | Path D: `dotnet test` says `testhost.net48.exe` cannot be found, or `The net-4.8 framework is not available` | A .NET Framework test run on macOS or Linux | Run it on Windows (question 8) |
 | An error this table does not have | | Run again with the environment variable `VEYR_DEBUG=1` and give the person the whole output |
 

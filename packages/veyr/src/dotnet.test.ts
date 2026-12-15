@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { expand, findTools, hookEnv, testsSaid } from './dotnet.js';
+import { expand, findTools, hookEnv, parseBatch, testsSaid } from './dotnet.js';
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-dotnet-')));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -74,5 +74,26 @@ describe('testsSaid', () => {
 
   it('is null for an assembly with no tests', () => {
     expect(testsSaid('veyr-weave: Shop.Api.dll -> /x/Shop.Api.dll\n  3 source files')).toBeNull();
+  });
+});
+
+describe('parseBatch', () => {
+  it("splits the weaver's output by assembly, on Windows line ends too", () => {
+    const output = [
+      'veyr-weave: A.dll -> C:\\x\\A.dll',
+      '  3 source files',
+      '##veyr ok C:\\x\\A.dll',
+      "veyr-weave: C:\\x\\B.dll: Could not find file 'C:\\x\\B.pdb'",
+      '##veyr failed C:\\x\\B.dll',
+      '',
+    ].join('\r\n');
+    expect(parseBatch(output)).toEqual([
+      { path: 'C:\\x\\A.dll', ok: true, output: 'veyr-weave: A.dll -> C:\\x\\A.dll\n  3 source files' },
+      {
+        path: 'C:\\x\\B.dll',
+        ok: false,
+        output: "veyr-weave: C:\\x\\B.dll: Could not find file 'C:\\x\\B.pdb'",
+      },
+    ]);
   });
 });

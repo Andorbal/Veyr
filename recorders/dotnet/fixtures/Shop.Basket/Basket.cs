@@ -21,6 +21,11 @@ namespace Shop.Basket
             _lines.Add(new Line { Sku = sku, UnitCents = unitCents, Quantity = quantity });
         }
 
+        public IReadOnlyList<Line> Lines()
+        {
+            return _lines;
+        }
+
         public int Subtotal()
         {
             return _lines.Sum(line => line.UnitCents * line.Quantity);

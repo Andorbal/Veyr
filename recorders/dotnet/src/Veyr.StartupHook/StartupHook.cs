@@ -49,8 +49,14 @@ namespace Veyr.Hook
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void Install()
         {
-            Rt.Boot();
-            if (!Rt.Active) return;
+            // In a test host the recorder connects when the woven test assembly loads, which tells it the
+            // process's name (the test project's). Until then the observers below touch nothing: each event
+            // they see starts the recorder itself, and costs nothing when there is no collector.
+            if (!TestRun.IsTestHost(Assembly.GetEntryAssembly()?.GetName().Name))
+            {
+                Rt.Boot();
+                if (!Rt.Active) return;
+            }
             s_subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(new ListenerObserver()));
         }
 

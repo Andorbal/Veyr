@@ -55,9 +55,11 @@ internal static class AssemblyWeaver
         }
     }
 
-    public static int Weave(string assemblyPath, string? outDir, string recorderPath)
+    public static int Weave(string assemblyPath, string? outDir, string recorderPath, WovenBefore? before = null)
     {
         if (!File.Exists(recorderPath)) throw new FileNotFoundException($"Veyr.Recorder.dll not found at {recorderPath}");
+        string? key = before?.Key(assemblyPath);
+        if (key != null && before!.TryCopy(key, assemblyPath, recorderPath)) return 0;
 
         if (IsWindowsPdb(Path.ChangeExtension(assemblyPath, ".pdb")))
         {
@@ -90,7 +92,7 @@ internal static class AssemblyWeaver
         var counted = new List<MethodDefinition>();
         var recorded = new List<Recorded>();
         var skipped = new SortedDictionary<string, int>();
-        var sources = new SourceSpans();
+        SourceSpans sources = before?.Sources ?? new SourceSpans();
         int fromStatements = 0;
 
         List<MethodDefinition> methods = module.GetTypes().SelectMany(type => type.Methods).Where(method => method.HasBody).ToList();
@@ -158,7 +160,7 @@ internal static class AssemblyWeaver
                 nunit,
                 Static(testRun, "NUnitBefore", module.TypeSystem.Void, module.TypeSystem.Object),
                 Static(testRun, "NUnitAfter", module.TypeSystem.Void, module.TypeSystem.Object));
-            boot = Static(testRun, "Boot", module.TypeSystem.Void);
+            boot = Static(testRun, "Boot", module.TypeSystem.Void, module.TypeSystem.String);
         }
 
         // ---- the map class ----------------------------------------------------------------------------
@@ -189,24 +191,57 @@ internal static class AssemblyWeaver
             if (wrap.TryGetValue(method, out int index)) Wrap(method, index, firstId, enter, leave, frame);
             method.Body.OptimizeMacros();
         }
-        CallFromModuleInitializer(module, boot, touch);
+        CallFromModuleInitializer(module, boot, nunit != null ? TestProcessName(assembly) : null, touch);
 
         // ---- write ------------------------------------------------------------------------------------
         string target = Deployment.Prepare(assemblyPath, outDir);
         assembly.Write(target, new WriterParameters { WriteSymbols = true, SymbolWriterProvider = new PortablePdbWriterProvider() });
         Deployment.Finish(assemblyPath, target, recorderPath);
 
-        Console.WriteLine($"veyr-weave: {Path.GetFileName(assemblyPath)} -> {target}");
-        Console.WriteLine($"  {orderedFiles.Count} source files, {orderedFiles.Sum(file => file.Lines.Count)} executable lines");
-        Console.WriteLine($"  {recorded.Count} methods recorded as calls, {counted.Count} methods count lines");
-        if (fromStatements > 0) Console.WriteLine($"  {fromStatements} of those have line/end taken from their statements (source not found, not C#, or top-level statements)");
-        foreach ((string reason, int count) in skipped) Console.WriteLine($"  {count} not recorded as calls: {reason}");
+        var said = new List<string>
+        {
+            $"  {orderedFiles.Count} source files, {orderedFiles.Sum(file => file.Lines.Count)} executable lines",
+            $"  {recorded.Count} methods recorded as calls, {counted.Count} methods count lines",
+        };
+        if (fromStatements > 0) said.Add($"  {fromStatements} of those have line/end taken from their statements (source not found, not C#, or top-level statements)");
+        foreach ((string reason, int count) in skipped) said.Add($"  {count} not recorded as calls: {reason}");
         if (nunit != null)
         {
-            Console.WriteLine($"  NUnit {nunit.Version.ToString(3)} tests: each test is a step, each fixture a scenario");
-            if (parallelism > 0) Console.WriteLine($"  {parallelism} [Parallelizable] or [LevelOfParallelism] removed for the recording: the tests run one at a time");
+            said.Add($"  NUnit {nunit.Version.ToString(3)} tests: each test is a step, each fixture a scenario");
+            if (parallelism > 0) said.Add($"  {parallelism} [Parallelizable] or [LevelOfParallelism] removed for the recording: the tests run one at a time");
         }
+        Console.WriteLine($"veyr-weave: {Path.GetFileName(assemblyPath)} -> {target}");
+        foreach (string line in said) Console.WriteLine(line);
+        if (key != null) before!.Remember(key, assemblyPath, target, said);
         return 0;
+    }
+
+    /// <summary>
+    /// What a test process is called on the page: the test assembly and the framework it was built for,
+    /// "Shop.Basket.Tests/net48", so that a project built for two frameworks shows as two processes.
+    /// </summary>
+    internal static string TestProcessName(AssemblyDefinition assembly)
+    {
+        string? framework = assembly.CustomAttributes
+            .FirstOrDefault(attribute => attribute.AttributeType.FullName == "System.Runtime.Versioning.TargetFrameworkAttribute")
+            ?.ConstructorArguments.FirstOrDefault().Value as string;
+        string? moniker = ShortFramework(framework);
+        return moniker == null ? assembly.Name.Name : assembly.Name.Name + "/" + moniker;
+    }
+
+    /// <summary>".NETFramework,Version=v4.8" is net48, ".NETCoreApp,Version=v8.0" net8.0; anything else null.</summary>
+    internal static string? ShortFramework(string? framework)
+    {
+        if (framework == null) return null;
+        string[] parts = framework.Split(",Version=v");
+        if (parts.Length != 2) return null;
+        return parts[0] switch
+        {
+            ".NETFramework" => "net" + parts[1].Replace(".", ""),
+            ".NETCoreApp" => "net" + parts[1],
+            ".NETStandard" => "netstandard" + parts[1],
+            _ => null,
+        };
     }
 
     private static MethodReference Static(TypeReference type, string name, TypeReference returns, params TypeReference[] parameters)
@@ -464,7 +499,8 @@ internal static class AssemblyWeaver
         return touch;
     }
 
-    private static void CallFromModuleInitializer(ModuleDefinition module, MethodReference boot, MethodDefinition touch)
+    /// <param name="name">For a test assembly, its name, which TestRun.Boot takes; null for Rt.Boot.</param>
+    private static void CallFromModuleInitializer(ModuleDefinition module, MethodReference boot, string? name, MethodDefinition touch)
     {
         TypeDefinition moduleType = module.Types.First(type => type.Name == "<Module>");
         MethodDefinition? initializer = moduleType.Methods.FirstOrDefault(method => method.Name == ".cctor");
@@ -479,6 +515,7 @@ internal static class AssemblyWeaver
         }
         ILProcessor il = initializer.Body.GetILProcessor();
         Instruction first = initializer.Body.Instructions[0];
+        if (name != null) il.InsertBefore(first, il.Create(OpCodes.Ldstr, name));
         il.InsertBefore(first, il.Create(OpCodes.Call, boot));
         il.InsertBefore(first, il.Create(OpCodes.Call, touch));
     }

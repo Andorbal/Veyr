@@ -108,7 +108,7 @@ function check(label, version, framework, run) {
   assert.deepEqual(meta.problems, [], `${label}: no problems`);
   assert.deepEqual(
     meta.providers.map((p) => `${p.process}:${p.kind}`).sort(),
-    ['nunit:runner', 'tests:server'],
+    [`Shop.Basket.Tests/${framework}:runner`, `Shop.Basket.Tests/${framework}:server`],
     `${label}: the test process and the step source reported, and nothing else`
   );
   assert.deepEqual(

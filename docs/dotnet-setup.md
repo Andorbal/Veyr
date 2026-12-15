@@ -23,7 +23,7 @@ at the browser, an agent uses a script or a Playwright test instead
 | Modern .NET on a **real application** | **Never run.** Part 2 |
 | SQL through `Microsoft.Data.SqlClient` / `System.Data.SqlClient` without EF Core | Subscribed to, **never run** (there was no SQL Server) |
 | **.NET Framework 4.x**, a web application | **Never run, and only partly built.** Part 3 says what to expect |
-| NUnit tests as the source of steps (NUnit 3, 4, 5), on modern .NET and on .NET Framework 4.8 | Checked on a fixture: on Linux (`dotnet test`; `nunit3-console` under Mono for .NET Framework), and in the Windows CI job. **Never run on a real project.** [using-veyr.md](using-veyr.md), Path D, is the procedure |
+| NUnit tests as the source of steps (NUnit 3, 4, 5), on modern .NET and on .NET Framework 4.8, one test project or a solution's many at once | Checked on fixtures on Linux (`dotnet test`; `nunit3-console` under Mono for .NET Framework). The Windows CI job runs the same checks; its first run is pending. **Never run on a real project.** [using-veyr.md](using-veyr.md), Path D, is the procedure |
 | C# test projects in xUnit, MSTest, Reqnroll, SpecFlow as the source of steps | **Not built.** Part 4 lists what is needed to build it |
 
 Do the parts in order. Each one removes a doubt the next one depends on.
@@ -224,8 +224,8 @@ marked, and changed lines that no step ran are listed.
 | What you see | Likely cause | Try |
 |---|---|---|
 | `dotnet.weave: "…" names no assembly` | The glob does not match, or the project is not built | `dir` the folder; build; check the framework folder name |
-| `X.dll is not recorded: … its .pdb is a Windows PDB, which cannot be read` | An old-style .NET Framework project | Build with `/p:DebugType=portable` (Part 3) |
-| `X.dll is not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, set it to `portable` for this build |
+| `… not recorded: … its .pdb is a Windows PDB, which cannot be read` | An old-style .NET Framework project | Build with `/p:DebugType=portable` (Part 3) |
+| `… not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, set it to `portable` for this build |
 | The application will not start under `veyr record`, but starts by hand | The startup hook cannot load (target framework below .NET 8), or the woven assembly was refused | Run again with `VEYR_DEBUG=1` set and keep the output |
 | C# calls are missing, requests and SQL are there | The assemblies that ran are not the ones that were woven, or a build ran after weaving | Use `--no-build`; point `weave` at the folder the app runs from |
 | Requests and calls are there, SQL is missing | The app does not use EF Core, and the `SqlClient` listener (never run) did not report | Note the data access library and its version: it decides what to build (`docs/plan.md`, "What to do next", item 2) |
@@ -327,7 +327,7 @@ answer its first request under IIS Express: add `"readyTimeout": 300` beside `re
 ### What to look at, in this order
 
 1. **Does the weaver accept each assembly?** The line `veyr: recording N .NET assemblies: …`, and
-   any `is not recorded:` lines with their reasons.
+   any `not recorded:` lines with their reasons.
 2. **Does the site still start and behave the same?** A strong-named assembly loses its signature
    when rewritten. A full-trust web application should not mind; one that loads from the GAC will.
 3. **Is there a C# process in the page at all?** "How this was made", top right, lists the

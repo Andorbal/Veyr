@@ -5,6 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { globToRegExp } from './glob.js';
 
@@ -94,24 +95,74 @@ function safeList(folder: string): fs.Dirent[] {
   }
 }
 
-function run(tools: DotnetTools, args: string[]): { ok: boolean; output: string } {
+/** One assembly's part of a batch run: whether it was woven (or restored), and what the weaver said. */
+export interface BatchResult {
+  path: string;
+  ok: boolean;
+  output: string;
+}
+
+/**
+ * The weaver's batch output, split by assembly. Each assembly's lines end with
+ * "##veyr ok <path>" or "##veyr failed <path>".
+ */
+export function parseBatch(output: string): BatchResult[] {
+  const results: BatchResult[] = [];
+  let lines: string[] = [];
+  for (const line of output.split(/\r?\n/)) {
+    const end = /^##veyr (ok|failed) (.+)$/.exec(line);
+    const [, status, file] = end ?? [];
+    if (!status || !file) {
+      lines.push(line);
+      continue;
+    }
+    results.push({ path: file, ok: status === 'ok', output: lines.join('\n').trim() });
+    lines = [];
+  }
+  return results;
+}
+
+/**
+ * Run the weaver once over many assemblies: a solution with twenty test
+ * projects has hundreds of DLLs to weave, and one .NET start each would cost
+ * minutes. The list goes in a file, so no command line grows too long.
+ */
+function batch(tools: DotnetTools, assemblies: string[], restoring: boolean): BatchResult[] {
+  if (!assemblies.length) return [];
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-weave-'));
+  const list = path.join(folder, 'assemblies.txt');
+  fs.writeFileSync(list, assemblies.join('\n') + '\n');
+  let output: string;
   try {
-    const output = execFileSync('dotnet', [tools.weaver, ...args], {
+    output = execFileSync('dotnet', [tools.weaver, '--batch', list, ...(restoring ? ['--restore'] : [])], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
     });
-    return { ok: true, output: output.trim() };
   } catch (error) {
     const failed = error as { stderr?: string; stdout?: string; message: string };
-    return { ok: false, output: (failed.stderr || failed.stdout || failed.message).trim() };
+    const said = (failed.stderr || failed.stdout || failed.message).trim();
+    return assemblies.map((file) => ({ path: file, ok: false, output: said }));
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
   }
+  const results = parseBatch(output);
+  const answered = new Set(results.map((result) => path.resolve(result.path)));
+  for (const file of assemblies) {
+    if (!answered.has(path.resolve(file))) {
+      results.push({ path: file, ok: false, output: 'the weaver stopped before it reached this assembly' });
+    }
+  }
+  return results;
 }
 
 /** Put the originals back. Safe to call for an assembly that was never woven. */
 export function restore(tools: DotnetTools, assemblies: string[]): void {
-  for (const assembly of assemblies) {
-    if (fs.existsSync(assembly + BACKUP)) run(tools, [assembly, '--restore']);
-  }
+  batch(
+    tools,
+    assemblies.filter((assembly) => fs.existsSync(assembly + BACKUP)),
+    true
+  );
 }
 
 /**
@@ -134,33 +185,63 @@ export function weave(
         `dotnet.weave: "${pattern}" names no assembly. Build the project first (dotnet build), and give the path of the built .dll files.`
       );
     }
-    for (const file of files) assemblies.add(file);
+    for (const file of files) assemblies.add(path.resolve(file));
   }
   const all = [...assemblies];
   // A recording that was killed leaves woven assemblies behind: start from the originals.
   restore(tools, all);
   const woven: string[] = [];
   const tests: string[] = [];
-  for (const assembly of all) {
-    const result = run(tools, [assembly]);
+  const failed = new Map<string, string[]>();
+  for (const result of batch(tools, all, false)) {
+    const name = path.basename(result.path);
     if (!result.ok) {
-      log(`veyr: ${path.basename(assembly)} is not recorded: ${result.output.split('\n').pop() ?? ''}`);
+      const why = result.output.split('\n').pop() ?? '';
+      // The same reason for many assemblies (no pdb, a Windows pdb) is said once.
+      const reason = why.replace(/^veyr-weave: .*?: /, '');
+      failed.set(reason, [...(failed.get(reason) ?? []), name]);
       continue;
     }
-    woven.push(assembly);
+    woven.push(result.path);
     // The weaver says so when an assembly holds tests that will report the steps.
     const said = testsSaid(result.output);
-    if (said) tests.push(`veyr: ${path.basename(assembly)}: ${said}`);
+    if (said) tests.push(`${path.basename(result.path)}: ${said}`);
+  }
+  for (const [reason, names] of failed) {
+    const unique = [...new Set(names)];
+    log(
+      names.length === 1
+        ? `veyr: ${names[0]} is not recorded: ${reason}`
+        : `veyr: ${names.length} assemblies are not recorded (${summary(unique)}): ${reason}`
+    );
   }
   if (!woven.length) {
     restore(tools, all);
     throw new Error('dotnet.weave: no assembly could be woven, so there would be nothing to show.');
   }
+  const names = [...new Set(woven.map((file) => path.basename(file)))];
   log(
-    `veyr: recording ${woven.length} .NET ${woven.length === 1 ? 'assembly' : 'assemblies'}: ${woven.map((file) => path.basename(file)).join(', ')}`
+    `veyr: recording ${woven.length} .NET ${woven.length === 1 ? 'assembly' : 'assemblies'}` +
+      (names.length < woven.length ? ` (${names.length} different)` : '') +
+      `: ${summary(names)}`
   );
-  for (const line of tests) log(line);
+  // A solution builds a test project into one bin folder per framework (and a library into every test
+  // project's): the same thing said of several copies is said once.
+  const counts = new Map<string, number>();
+  for (const line of tests) counts.set(line, (counts.get(line) ?? 0) + 1);
+  for (const [line, count] of counts) {
+    const at = line.indexOf(': ');
+    log(`veyr: ${line.slice(0, at)}${count > 1 ? ` (${count} copies)` : ''}${line.slice(at)}`);
+  }
   return woven;
+}
+
+/** A list of names, cut short past twenty. */
+function summary(names: string[]): string {
+  const sorted = [...names].sort();
+  return sorted.length <= 20
+    ? sorted.join(', ')
+    : `${sorted.slice(0, 20).join(', ')} and ${sorted.length - 20} more`;
 }
 
 /**

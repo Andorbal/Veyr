@@ -59,6 +59,13 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
    test assembly, compiled against the project's own `nunit.framework`, whose `BeforeTest` and
    `AfterTest` call `Veyr.Recorder.TestRun`; it opens a second connection as the step source. No
    adapter to install and no change to the project. Checked by `recorders/dotnet/e2e/nunit.mjs`.
+   For a solution with many test projects: the collector runs one scenario at a time when several
+   processes send them (the others wait in their `BeforeTest`), each test process is named
+   `<test assembly>/<framework>`, and the weaver takes every assembly in one run (`--batch`), copying
+   its result to identical copies in other build folders. Checked by `recorders/dotnet/e2e/solution.mjs`
+   (`Shop.Receipts.Tests` on `net8.0` beside `Shop.Basket.Tests`). Not measured: how long weaving and
+   recording take on a solution of real size; a `veyr report` that lists only the steps that ran
+   changed lines would help there.
    Still to do, in the same shape: **xUnit** (a `BeforeAfterTestAttribute`), **MSTest**, and
    **Reqnroll** (one step per Gherkin step, from its hooks). Also open: a step per request for
    integration tests that host the application in the test process (`WebApplicationFactory`), where

@@ -20,8 +20,9 @@ namespace Veyr.Recorder
     public static class TestRun
     {
         // No static constructor here, and nothing that reaches Rt before Boot does: Rt's own constructor reads
-        // Booted to name the process.
+        // Booted and AssemblyName to name the process.
         private static volatile bool s_booted;
+        private static string s_assembly;
 
         private static readonly object s_gate = new object();
         private static StepSource s_source;
@@ -34,8 +35,14 @@ namespace Veyr.Recorder
         /// <summary>True in a process whose tests were woven.</summary>
         internal static bool Booted => s_booted;
 
+        /// <summary>
+        /// The woven test assembly this process runs (the first, if it runs several): the name the process is
+        /// given on the page, so that a run over many test projects says which project each step came from.
+        /// </summary>
+        internal static string AssemblyName => s_assembly;
+
         /// <summary>A process that test runners start to run tests in, by the name of its entry assembly.</summary>
-        internal static bool IsTestHost(string entry)
+        public static bool IsTestHost(string entry)
         {
             if (string.IsNullOrEmpty(entry)) return false;
             return entry.StartsWith("testhost", StringComparison.OrdinalIgnoreCase)
@@ -45,8 +52,9 @@ namespace Veyr.Recorder
         }
 
         /// <summary>From the module initializer of a woven test assembly, in place of <see cref="Rt.Boot"/>.</summary>
-        public static void Boot()
+        public static void Boot(string assembly)
         {
+            if (s_assembly == null) s_assembly = assembly;
             s_booted = true;
             Rt.Boot();
         }
@@ -86,7 +94,7 @@ namespace Veyr.Recorder
         private static StepSource Source()
         {
             if (s_source != null || s_gaveUp) return s_source;
-            s_source = StepSource.TryOpen("nunit");
+            s_source = StepSource.TryOpen("nunit", s_assembly ?? "tests");
             if (s_source == null)
             {
                 s_gaveUp = true;
@@ -128,7 +136,8 @@ namespace Veyr.Recorder
                         start.Append('}');
                     }
                     Time(start);
-                    if (!source.Boundary(start.ToString())) return;
+                    // Another test process may have a scenario open: the answer then comes when it ends.
+                    if (!source.Boundary(start.ToString(), waitForOthers: true)) return;
                     s_scenario = test.Fixture;
                     s_scenarioFailed = false;
                 }
@@ -309,7 +318,8 @@ namespace Veyr.Recorder
     internal sealed class StepSource
     {
         // A boundary waits for every provider to answer its mark, which the collector gives up on after five
-        // seconds each. Past this, the collector is taken to be gone.
+        // seconds each. Past this, the collector is taken to be gone. A scenario start can wait much longer,
+        // for another test process's scenario to end, and so waits for as long as the connection is open.
         private const int AnswerTimeoutMs = 60_000;
 
         private static readonly Regex s_step = new Regex("\"step\"\\s*:\\s*(\\d+)");
@@ -324,9 +334,9 @@ namespace Veyr.Recorder
             _wire = wire;
         }
 
-        internal static StepSource TryOpen(string provider)
+        internal static StepSource TryOpen(string provider, string process)
         {
-            Wire wire = Wire.Open(provider, provider, "runner");
+            Wire wire = Wire.Open(provider, process, "runner");
             if (wire == null) return null;
             var source = new StepSource(wire);
             new Thread(source.ReadLoop) { IsBackground = true, Name = "veyr-steps" }.Start();
@@ -375,11 +385,11 @@ namespace Veyr.Recorder
         }
 
         /// <summary>Send an event the collector answers with `done`, and wait for that answer.</summary>
-        internal bool Boundary(string json)
+        internal bool Boundary(string json, bool waitForOthers = false)
         {
             Send(json);
             if (_closed) return false;
-            if (_done.Wait(AnswerTimeoutMs) && !_closed) return true;
+            if (_done.Wait(waitForOthers ? Timeout.Infinite : AnswerTimeoutMs) && !_closed) return true;
             Log.Debug("the collector did not answer a step boundary; no more steps are reported");
             Close();
             return false;
