@@ -49,7 +49,8 @@ This order is a default, set down so that nobody has to guess. Andrew may change
    Windows runner. If one fails here, that is the first thing to fix, before any application.
 2. **Record the modern .NET part of the application** (using-veyr.md: Path B for an API, Path C for
    pages, with "The .NET part"). Done when `veyr report` passes the seven checks of using-veyr.md,
-   Step 5, for a handful of steps that matter.
+   Step 5, for a handful of steps that matter, or fails one only for a reason that step 4 below
+   lists (no SQL because the application does not use EF Core, for one). Note which.
 3. **Write down what the application is** (dotnet-setup.md, Part 4, "About the application"):
    target frameworks, hosting, database and data access, test frameworks, strong names. These
    facts choose between the items below. Where they may be written is in `CLAUDE.md`, "Beside a
@@ -111,9 +112,14 @@ pnpm check                       # 2. verify: exit 0, ends with "fixtures: ok"
 recorders/dotnet/e2e/run.sh      # 3. the .NET checks: ends with the PASS lines of the browser check
 ```
 
-- Run them in **Git Bash** (it comes with Git for Windows) or in PowerShell 7. `run.sh` is a bash
-  script: from PowerShell, `bash recorders/dotnet/e2e/run.sh`. Windows PowerShell 5.1 does not
-  know `&&`; there, run each command on its own line and read `$LASTEXITCODE` after each.
+- Run them in a **Git Bash** window (it comes with Git for Windows). The first two also work in
+  PowerShell 7; Windows PowerShell 5.1 does not know `&&`, so there run each command on its own
+  line and read `$LASTEXITCODE` after each.
+- `run.sh` is a bash script and needs Git Bash. From PowerShell, name it in full:
+  `& "$env:ProgramFiles\Git\bin\bash.exe" recorders/dotnet/e2e/run.sh`. A plain `bash` there is
+  usually not Git Bash: Git for Windows does not put it on the PATH, and Windows may have WSL's
+  `bash`, which sees neither `dotnet` nor `node`. CI uses Git Bash; the PowerShell line is the
+  same program and has not itself been run.
 - `run.sh` builds everything it needs in Release first, so after it the tools `veyr record` uses
   are current too.
 - Step 3 is required after any change under `recorders/dotnet`, or to `record.ts`, `dotnet.ts` or
@@ -185,9 +191,11 @@ question is whether what is set at the start of the request is still there when 
     returns the frame from `HttpContext.Current.Items`.
 - **Deploying it:** `Deployment.Finish` copies only `Veyr.Recorder.dll`, and `Restore` deletes only
   that. Both need to handle the module assembly too, and only for a Framework web application.
-  The weaver has no notion of the target today; a woven assembly that references `mscorlib` is a
-  Framework one, and a `bin\` folder that holds `System.Web`-based assemblies (or a `web.config`
-  beside it) is a web application.
+  The weaver has no notion of the target today, and it runs once per assembly. Decide per
+  **folder**, not per assembly: a `bin\` folder with a `web.config` beside it, or with
+  `System.Web`-based assemblies in it, is a Framework web application. (What one assembly
+  references does not tell: a shared library on `netstandard2.0` sits in a Framework host's `bin\`
+  and references neither `mscorlib` nor `System.Web`.)
 - **Done when:** the F1 check also asserts a `request.in` with the method and URL, a `response`
   with the status, and the action's `call` as a child of the `request.in`, for the sync and the
   async action, with two requests in flight at once.
@@ -220,6 +228,8 @@ is how such projects are usually built; it has not been tried here.
 ### Done, for the Framework as a whole
 
 The Framework fixture recorded in CI with F1 to F3 asserted, **and** the Framework part of a real
-application recorded, with `veyr report` passing the same seven checks as the modern part.
+application recorded, with `veyr report` passing the same seven checks as the modern part. Check
+5 of using-veyr.md (requests received) is worded for Node and modern .NET today; once F2 is done
+it applies to the Framework too, and that sentence changes with it.
 `docs/plan.md` ("Where it stands", row 7), `README.md`, `docs/using-veyr.md` ("The .NET Framework
 part") and `docs/dotnet-setup.md` (Part 3) then stop saying "never run".

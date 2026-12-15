@@ -55,8 +55,8 @@ pnpm check                       # 2. verify: exit 0
 recorders/dotnet/e2e/run.sh      # 3. when you touched recorders/dotnet, record.ts, dotnet.ts or processes.ts
 ```
 
-The same three on Windows, in Git Bash or PowerShell 7 (`bash recorders/dotnet/e2e/run.sh` from
-PowerShell); CI runs them there too. `docs/dotnet-work.md`, "The gate on Windows", has the details.
+The same three on Windows, in a Git Bash window; CI runs them there too. (A plain `bash` in
+PowerShell is usually not Git Bash: it is missing, or it is WSL's.) `docs/dotnet-work.md`, "The gate on Windows", has the details.
 
 **Zero warnings and zero errors.** Lint runs with `--max-warnings 0`. Never downgrade a rule,
 never carry a "known" warning: fix the cause. Read the real exit code; do not pipe a check through
@@ -71,7 +71,10 @@ never carry a "known" warning: fix the cause. Read the real exit code; do not pi
   Until then everything is on `bootstrap-core`, the first pull request: branch from
   `origin/bootstrap-core` and open your pull request with **`bootstrap-core` as its base**, so
   that it shows only your commits. Do not add commits to `bootstrap-core` itself unless Andrew
-  asks.
+  asks. When `bootstrap-core` is merged, point your pull request at `main`
+  (`gh pr edit <number> --base main`) and merge `origin/main` into your branch. If the pull request
+  then shows commits that are not yours, `bootstrap-core` was squashed: move your own commits
+  with `git rebase --onto origin/main origin/bootstrap-core`, and push with `--force-with-lease`.
 - **Before the first commit on a machine**, run `git config user.name` and `git config
   user.email`. This repository is public and so is every commit's author. If the identity is an
   employer's or one Andrew has not said to use here, stop and ask him which to use.
@@ -170,7 +173,8 @@ Two faults were found that way that no test inside the repository had caught.
 - Without Chromium, `pnpm test:fixtures` fails. Run `pnpm format:check && pnpm lint &&
   pnpm build && pnpm type-check && pnpm test`, and say that the fixture check was left to CI.
 - `gh pr create` does not work there (the GitHub proxy refuses GraphQL). Open a pull request with
-  `gh api repos/Andorbal/Veyr/pulls -f title=… -f head=<branch> -f base=main -F body=@body.md`.
+  `gh api repos/Andorbal/Veyr/pulls -f title=… -f head=<branch> -f base=<base> -F body=@body.md`
+  (the base as "Git and pull requests" says).
 - A cloud session runs Linux. **Windows and .NET Framework cannot be tried there.** The `windows`
   job in `.github/workflows/ci.yml` is how a change is run on Windows: open a draft pull request,
   then read that job.

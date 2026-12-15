@@ -60,8 +60,13 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
    application runs inside the test process and so needs no `processes` entry. Add a test project
    to `recorders/dotnet/fixtures` and check it in `recorders/dotnet/e2e`.
 2. **SQL without EF Core.** The startup hook subscribes to `SqlClientDiagnosticListener` and has
-   never seen it fire. Needs a SQL Server to talk to (a container), a fixture that uses
-   `Microsoft.Data.SqlClient` directly and through Dapper, and a check.
+   never seen it fire. Needs a fixture that uses `Microsoft.Data.SqlClient` directly and through
+   Dapper, a SQL Server to talk to, and a check. Where the server comes from differs by system, so
+   the check is a script of its own (`recorders/dotnet/e2e/sql.mjs`, called from `run.sh`) that
+   takes a connection string from an environment variable and says in one plain line when it is
+   skipped because there is none. CI always sets it: a `mssql` service container in the Linux
+   jobs, SQL Server LocalDB (it comes with Visual Studio) in the Windows job. On your own machine:
+   LocalDB on Windows, a container elsewhere. This arrangement is a proposal, not something built.
 3. **The format changes the spike recommends** (`docs/dotnet-spike.md`, "Format changes I
    recommend"): a function table, a `dropped` event, who waits at a step boundary. Both recorders,
    `format.ts`, `docs/format.md` and `pnpm schema` change together.

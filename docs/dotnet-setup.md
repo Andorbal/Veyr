@@ -91,8 +91,8 @@ Three faults were found and fixed by the first CI runs on Windows: the build scr
 (Windows stack frames were misread), and `npx` could not start Playwright in the fixtures.
 
 `recorders/dotnet/e2e/run.sh` (the complete .NET check, 70 or so assertions) is a bash script. On
-Windows it runs under Git Bash, which Git for Windows installs: `bash recorders/dotnet/e2e/run.sh`.
-CI runs it that way. Anyone changing Veyr runs it, and `pnpm check`, before a commit
+Windows it runs under Git Bash, which Git for Windows installs: open a Git Bash window and run it
+there. CI runs it that way. Anyone changing Veyr runs it, and `pnpm check`, before a commit
 ([dotnet-work.md](dotnet-work.md), "The gate on Windows").
 
 ## Part 2: a modern .NET application (ASP.NET Core)
