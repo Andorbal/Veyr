@@ -36,7 +36,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Format, lint, types, build, unit tests, fixture recordings
+      - name: Format, lint, build, types, unit tests, fixture recordings
         run: pnpm check
       - name: .NET recorder checks
         run: recorders/dotnet/e2e/run.sh

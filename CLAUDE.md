@@ -29,7 +29,7 @@ any size.
 ```bash
 pnpm install
 pnpm build                       # both packages; needed before anything that runs dist/
-pnpm check                       # format, lint, types, build, unit tests, fixture recordings
+pnpm check                       # format, lint, build, types, unit tests, fixture recordings
 pnpm test                        # unit tests only
 pnpm test:fixtures               # records fixtures/ with the built command line (needs Chromium)
 pnpm schema                      # regenerate schema/events.schema.json from format.ts
@@ -77,6 +77,10 @@ never carry a "known" warning: fix the cause. Read the real exit code; do not pi
   require hooks never run. `fixtures/cjs` is the check for this.
 - **The format is the contract.** A change to an event means `packages/sdk/src/format.ts`,
   `docs/format.md`, `pnpm schema`, and both recorders (Node and .NET) in the same pull request.
+- **Scripts in `package.json` must run in `cmd.exe` too**: double quotes, never single, and no
+  shell syntax beyond `&&`. The first Windows run built nothing because of a pair of single quotes.
+- **`packages/veyr` type-checks against the built `packages/sdk`**, so `pnpm build` comes before
+  `pnpm type-check` (`pnpm check` does them in that order).
 - **The viewer is plain JavaScript** with no build step, and reads only the format's output
   (`site/data.js`). `veyr report` reads the same file, so the page and the text cannot disagree.
 - **Veyr never opens a page** and never sends data anywhere. It prints a path.
@@ -105,7 +109,7 @@ Two faults were found that way that no test inside the repository had caught.
 - If `pnpm test:fixtures` fails on a missing shared library, Chromium is there but the system
   libraries it needs are not: `pnpm exec playwright install-deps chromium` (needs root).
 - Without Chromium, `pnpm test:fixtures` fails. Run `pnpm format:check && pnpm lint &&
-  pnpm type-check && pnpm build && pnpm test`, and say that the fixture check was left to CI.
+  pnpm build && pnpm type-check && pnpm test`, and say that the fixture check was left to CI.
 - `gh pr create` does not work there (the GitHub proxy refuses GraphQL). Open a pull request with
   `gh api repos/Andorbal/Veyr/pulls -f title=… -f head=<branch> -f base=main -F body=@body.md`.
 - A cloud session runs Linux. **Windows and .NET Framework cannot be tried there.** The `windows`

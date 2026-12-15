@@ -227,7 +227,7 @@ Read a page before you send it to anyone.
 
 ```bash
 pnpm install
-pnpm check        # format, lint, types, build, unit tests, and an end-to-end recording of the fixture
+pnpm check        # format, lint, build, types, unit tests, and an end-to-end recording of the fixture
 ```
 
 | Path                       | What                                                                                      |
