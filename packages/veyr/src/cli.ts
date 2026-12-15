@@ -8,6 +8,7 @@ import { explore } from './explore.js';
 import { init } from './init.js';
 import { checkProvider } from './provider-check.js';
 import { record, repoRoot } from './record.js';
+import { formatReport, formatStep, summarize } from './report.js';
 
 const HELP = `veyr: record an application while its scenarios run, and see what the code did.
 
@@ -29,6 +30,13 @@ const HELP = `veyr: record an application while its scenarios run, and see what 
   veyr build [--base <ref>] [--config <file>] [--out <dir>]
       Rebuild the page from the last recording, for example with another --base.
 
+  veyr report [--step <id>] [--json] [--config <file>] [--out <dir>]
+      The last recording as text, for a reader with no browser: which
+      processes reported, what each step ran, and (with a base) the changed
+      lines no step ran. --step 1.2 prints one step in full: its requests
+      with bodies, the call tree and the lines that ran. --json prints the
+      summary as JSON.
+
   veyr show [--out <dir>]
       Print where the page is.
 
@@ -41,6 +49,8 @@ const HELP = `veyr: record an application while its scenarios run, and see what 
       no scenarios is given <n> steps (default 2) to answer; --during runs a
       command inside each of them so there is something to see.
       See docs/providers.md.
+
+Setting up a project, step by step (written for agents too): docs/using-veyr.md
 `;
 
 interface Args {
@@ -154,6 +164,15 @@ async function main(): Promise<number> {
     });
     report(summary, base);
     console.log(`\nPage: ${path.join(out, 'site', 'index.html')}`);
+    return 0;
+  }
+  if (command === 'report') {
+    const { config } = loadConfig(cwd, args.flags.get('config'));
+    const site = path.resolve(cwd, args.flags.get('out') ?? config.out ?? '.veyr', 'site');
+    const step = args.flags.get('step');
+    if (step) console.log(formatStep(site, step));
+    else if (args.flags.has('json')) console.log(JSON.stringify(summarize(site), null, 2));
+    else console.log(formatReport(summarize(site)));
     return 0;
   }
   if (command === 'show') {

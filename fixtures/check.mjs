@@ -59,6 +59,25 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
   const refused = scenarios[1].steps.find((step) => step.calls.some((c) => c.status === 409));
   assert.ok(refused, 'the refused order is recorded with its 409');
   assert.ok(!callsOf(refused).includes('insertOrder'), 'a refused order inserts nothing');
+
+  // The same recording as text, for a reader with no browser.
+  const report = (...args) =>
+    execFileSync(process.execPath, [cli, 'report', '--out', '.veyr-check', ...args], {
+      cwd: shop,
+      encoding: 'utf8',
+    });
+  const summary = report();
+  assert.match(summary, /shop \(server\): \d+ calls, \d+ requests received/);
+  assert.match(summary, /Problems: none/);
+  assert.match(summary, /1\.2 POST \/api\/orders \(2 tea\)\n\s+requests: POST \/api\/orders 201/);
+  const step = report('--step', '1.2');
+  assert.match(step, /\[shop\] receives POST \/api\/orders/);
+  // Indented under what called it: placeOrder, then reserve one level deeper.
+  assert.match(
+    step,
+    /\n( +)\[shop\] placeOrder {2}fixtures\/shop\/src\/services\/orders\.ts:\d+\n\1 {2}\[shop\] reserve /
+  );
+  assert.equal(JSON.parse(report('--json')).scenarios.length, 2);
 }
 
 // 2. The same shop driven by Playwright tests that know nothing about Veyr.
