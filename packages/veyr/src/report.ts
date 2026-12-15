@@ -271,7 +271,8 @@ export function formatReport(report: Report): string {
       '',
       'NO SCENARIO WAS RECORDED. Nothing told Veyr where a scenario or a step starts:',
       'the command that runs the scenarios failed before its first one, or it is not',
-      'a step source (Playwright tests, or a script written with @veyr/sdk).'
+      'a step source (Playwright tests, NUnit tests whose test assembly is in',
+      'dotnet.weave, or a script written with @veyr/sdk).'
     );
   }
   for (const scenario of report.scenarios) {

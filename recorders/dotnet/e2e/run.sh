@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build everything, weave a copy of the fixture, and run the end-to-end check.
-#   recorders/dotnet/e2e/run.sh            build + weave + e2e
+#   recorders/dotnet/e2e/run.sh            build + weave + e2e (the shop, the edge cases, NUnit tests)
 #   recorders/dotnet/e2e/run.sh --bench    the same, then the overhead measurement
 #   recorders/dotnet/e2e/run.sh --ilverify the same, then ILVerify on every woven assembly (installs the
 #                                          dotnet-ilverify tool into recorders/dotnet/.tools on first use)
@@ -22,6 +22,11 @@ dotnet build fixtures/Shop.Api -c Debug -v q --nologo | tail -3
 dotnet build fixtures/Shop.Api -c Release -v q --nologo | tail -3
 dotnet build fixtures/Edge -c Debug -v q --nologo | tail -3
 dotnet build fixtures/Edge -c Release -v q --nologo | tail -3
+# NUnit tests on .NET Framework and modern .NET, once per NUnit version (each into bin/nunit-<version>/).
+# net48 builds everywhere, from reference assemblies; it runs only on Windows, or under Mono.
+for nunit in 3.14.0 4.6.1 5.0.0; do
+  dotnet build fixtures/Shop.Basket.Tests -p:NUnitVersion=$nunit -v q --nologo | tail -3
+done
 
 weave() { dotnet src/Veyr.Weaver/bin/Release/net10.0/Veyr.Weaver.dll "$@"; }
 
@@ -63,6 +68,15 @@ cmp out/out-mode-source/Shop.Api.dll out/unwoven/Shop.Api.dll && test -f out/out
   && test -f out/out-mode/Shop.Api.deps.json && test -f out/out-mode/Veyr.Recorder.dll && ! test -f out/out-mode-source/Shop.Api.dll.veyr-orig \
   && echo "PASS  --out writes dll, pdb, deps.json and Veyr.Recorder.dll to the directory and leaves the source untouched"
 
+cp -R fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net48 out/nunit-woven
+weave out/nunit-woven/Shop.Basket.Tests.dll > out/nunit-weave.txt
+grep -q 'NUnit 4.6.0 tests: each test is a step' out/nunit-weave.txt && grep -q '1 \[Parallelizable\] or \[LevelOfParallelism\] removed' out/nunit-weave.txt \
+  && echo "PASS  an NUnit test assembly is woven as a step source, and its [Parallelizable] is removed for the recording"
+weave out/nunit-woven/Shop.Basket.dll > out/nunit-library.txt
+cp -R fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0 out/nunit-woven-net10   # for --ilverify
+weave out/nunit-woven-net10/Shop.Basket.Tests.dll > /dev/null
+! grep -q 'NUnit' out/nunit-library.txt && echo "PASS  a library the tests use is not taken for a test assembly"
+
 echo "== edge cases: the same output woven and unwoven"
 for configuration in Debug Release; do
   dotnet "out/edge-$configuration/Edge.dll" > "out/edge-$configuration.txt" 2>&1
@@ -85,6 +99,9 @@ node e2e/record.mjs
 
 echo "== a browser driving the shop"
 node e2e/browser.mjs
+
+echo "== NUnit tests as the source of steps"
+node e2e/nunit.mjs
 
 for flag in "$@"; do
   case "$flag" in

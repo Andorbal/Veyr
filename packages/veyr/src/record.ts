@@ -198,7 +198,10 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     process.off('SIGINT', interrupted);
     process.off('SIGTERM', interrupted);
     if (meta && !meta.scenarios.length) {
-      log('veyr: no scenario was reported. Is a step source set up? See docs/providers.md.');
+      log(
+        'veyr: no scenario was reported. Is a step source set up? Playwright tests, NUnit tests whose ' +
+          'test assembly is in dotnet.weave, or a script written with @veyr/sdk. See docs/using-veyr.md.'
+      );
     }
   }
 

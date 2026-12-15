@@ -38,4 +38,6 @@ compare "Shop.Api (Debug)" out/unwoven/Shop.Api.dll out/woven/Shop.Api.dll -r "$
 compare "Shop.Api (Release)" out/unwoven-release/Shop.Api.dll out/woven-release/Shop.Api.dll -r "$core/*.dll" -r "$asp/*.dll"
 compare "Edge (Debug)" out/edge-Debug/Edge.dll out/edge-Debug-woven/Edge.dll -r "$core/*.dll"
 compare "Edge (Release)" out/edge-Release/Edge.dll out/edge-Release-woven/Edge.dll -r "$core/*.dll"
+compare "Shop.Basket.Tests (NUnit, net10.0)" fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0/Shop.Basket.Tests.dll \
+  out/nunit-woven-net10/Shop.Basket.Tests.dll -r "$core/*.dll"
 exit $status

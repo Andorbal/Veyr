@@ -13,7 +13,10 @@ namespace Veyr.Weaver;
 ///     methods to Veyr.Recorder.Rt.Register.
 ///  2. At every sequence point with a real line, stores 1 in that line's cell.
 ///  3. Wraps every recorded method in try/finally: Rt.Enter(id) before, Rt.Leave(previous) in the finally.
-///  4. Makes the module initializer call Rt.Boot, so the recorder connects before the first line runs.
+///  4. Makes the module initializer call Rt.Boot, so the recorder connects before the first line runs, and
+///     register the map at once, so every file of the assembly is known even if none of it runs.
+///  5. In an assembly of NUnit tests, makes the tests the source of steps (see NUnit.cs): the module
+///     initializer calls TestRun.Boot instead.
 ///
 /// Async methods and iterators: the compiler moves the body into a state machine's MoveNext and leaves a
 /// small "kickoff" method under the original name. The kickoff gets the try/finally (step 3), with the name
@@ -144,6 +147,19 @@ internal static class AssemblyWeaver
         MethodReference register = Static(rt, "Register", module.TypeSystem.Int32, new ArrayType(bytes), module.TypeSystem.String);
         MethodReference enter = Static(rt, "Enter", frame, module.TypeSystem.Int32);
         MethodReference leave = Static(rt, "Leave", module.TypeSystem.Void, frame);
+        var testRun = new TypeReference("Veyr.Recorder", "TestRun", module, recorderReference);
+        AssemblyNameReference? nunit = NUnit.FrameworkOf(module);
+        int parallelism = 0;
+        if (nunit != null)
+        {
+            parallelism = NUnit.RemoveParallelism(module);
+            NUnit.AddStepSource(
+                module,
+                nunit,
+                Static(testRun, "NUnitBefore", module.TypeSystem.Void, module.TypeSystem.Object),
+                Static(testRun, "NUnitAfter", module.TypeSystem.Void, module.TypeSystem.Object));
+            boot = Static(testRun, "Boot", module.TypeSystem.Void);
+        }
 
         // ---- the map class ----------------------------------------------------------------------------
         var map = new TypeDefinition(
@@ -160,7 +176,9 @@ internal static class AssemblyWeaver
             file.Hits = new FieldDefinition("H" + file.Index, FieldAttributes.Assembly | FieldAttributes.Static, bytes);
             map.Fields.Add(file.Hits);
         }
-        map.Methods.Add(MapConstructor(module, orderedFiles, recorded, firstId, register, bytes));
+        map.Methods.Add(MapConstructor(module, assembly.Name.Name, orderedFiles, recorded, firstId, register, bytes));
+        MethodDefinition touch = Touch(module, firstId);
+        map.Methods.Add(touch);
 
         // ---- rewrite ----------------------------------------------------------------------------------
         var wrap = recorded.Select((entry, index) => (entry.Method, index)).ToDictionary(pair => pair.Method, pair => pair.index);
@@ -171,7 +189,7 @@ internal static class AssemblyWeaver
             if (wrap.TryGetValue(method, out int index)) Wrap(method, index, firstId, enter, leave, frame);
             method.Body.OptimizeMacros();
         }
-        CallFromModuleInitializer(module, boot);
+        CallFromModuleInitializer(module, boot, touch);
 
         // ---- write ------------------------------------------------------------------------------------
         string target = Deployment.Prepare(assemblyPath, outDir);
@@ -183,6 +201,11 @@ internal static class AssemblyWeaver
         Console.WriteLine($"  {recorded.Count} methods recorded as calls, {counted.Count} methods count lines");
         if (fromStatements > 0) Console.WriteLine($"  {fromStatements} of those have line/end taken from their statements (source not found, not C#, or top-level statements)");
         foreach ((string reason, int count) in skipped) Console.WriteLine($"  {count} not recorded as calls: {reason}");
+        if (nunit != null)
+        {
+            Console.WriteLine($"  NUnit {nunit.Version.ToString(3)} tests: each test is a step, each fixture a scenario");
+            if (parallelism > 0) Console.WriteLine($"  {parallelism} [Parallelizable] or [LevelOfParallelism] removed for the recording: the tests run one at a time");
+        }
         return 0;
     }
 
@@ -243,6 +266,7 @@ internal static class AssemblyWeaver
 
     private static MethodDefinition MapConstructor(
         ModuleDefinition module,
+        string assemblyName,
         List<SourceFile> files,
         List<Recorded> recorded,
         FieldDefinition firstId,
@@ -250,10 +274,11 @@ internal static class AssemblyWeaver
         TypeReference bytes)
     {
         var text = new StringBuilder();
+        text.Append("A\t").Append(assemblyName).Append('\n');
         foreach (SourceFile file in files) text.Append("F\t").Append(file.Path).Append('\t').Append(Ranges(file.Lines)).Append('\n');
         foreach (Recorded entry in recorded)
         {
-            text.Append("M\t").Append(entry.File.Index).Append('\t').Append(entry.Line).Append('\t').Append(entry.End).Append('\t').Append(entry.Name).Append('\n');
+            text.Append("M\t").Append(entry.File.Index).Append('\t').Append(entry.Line).Append('\t').Append(entry.End).Append('\t').Append(entry.Name).Append('\t').Append(Key(entry.Method)).Append('\n');
         }
 
         var constructor = new MethodDefinition(
@@ -283,6 +308,14 @@ internal static class AssemblyWeaver
         constructor.Body.OptimizeMacros();
         return constructor;
     }
+
+    /// <summary>
+    /// How the recorder finds a method it is handed by reflection (a test, from the test framework):
+    /// "Namespace.Type+Nested::Name/parameter-count". Not the metadata token, which changes when the woven
+    /// assembly is written; overloads with as many parameters share a key, and the last one wins.
+    /// </summary>
+    private static string Key(MethodDefinition method) =>
+        $"{method.DeclaringType.FullName.Replace('/', '+')}::{method.Name}/{method.Parameters.Count}";
 
     private static string Ranges(SortedSet<int> lines)
     {
@@ -412,7 +445,26 @@ internal static class AssemblyWeaver
         });
     }
 
-    private static void CallFromModuleInitializer(ModuleDefinition module, MethodReference boot)
+    /// <summary>
+    /// &lt;VeyrMap&gt;.Touch(): reads Base, which runs the map's static constructor, which registers the map. A
+    /// method of its own, never inlined, because the map class is beforefieldinit: a runtime may run its static
+    /// constructor as soon as it compiles a method that reads one of its fields. Read from the module
+    /// initializer itself, that would be before the initializer's first line, so before Boot (Mono does this).
+    /// </summary>
+    private static MethodDefinition Touch(ModuleDefinition module, FieldDefinition firstId)
+    {
+        var touch = new MethodDefinition("Touch", MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig, module.TypeSystem.Void)
+        {
+            ImplAttributes = MethodImplAttributes.NoInlining,
+        };
+        ILProcessor il = touch.Body.GetILProcessor();
+        il.Emit(OpCodes.Ldsfld, firstId);
+        il.Emit(OpCodes.Pop);
+        il.Emit(OpCodes.Ret);
+        return touch;
+    }
+
+    private static void CallFromModuleInitializer(ModuleDefinition module, MethodReference boot, MethodDefinition touch)
     {
         TypeDefinition moduleType = module.Types.First(type => type.Name == "<Module>");
         MethodDefinition? initializer = moduleType.Methods.FirstOrDefault(method => method.Name == ".cctor");
@@ -426,6 +478,8 @@ internal static class AssemblyWeaver
             moduleType.Methods.Add(initializer);
         }
         ILProcessor il = initializer.Body.GetILProcessor();
-        il.InsertBefore(initializer.Body.Instructions[0], il.Create(OpCodes.Call, boot));
+        Instruction first = initializer.Body.Instructions[0];
+        il.InsertBefore(first, il.Create(OpCodes.Call, boot));
+        il.InsertBefore(first, il.Create(OpCodes.Call, touch));
     }
 }

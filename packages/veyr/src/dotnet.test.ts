@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { expand, findTools, hookEnv } from './dotnet.js';
+import { expand, findTools, hookEnv, testsSaid } from './dotnet.js';
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-dotnet-')));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -56,5 +56,23 @@ describe('hookEnv', () => {
     expect(hookEnv(tools, '/own/Hook.dll').DOTNET_STARTUP_HOOKS).toBe(
       ['/own/Hook.dll', '/t/Veyr.StartupHook.dll'].join(path.delimiter)
     );
+  });
+});
+
+describe('testsSaid', () => {
+  it('passes on what the weaver says about a test assembly, as one line', () => {
+    const output = [
+      'veyr-weave: Shop.Tests.dll -> /x/Shop.Tests.dll',
+      '  2 source files, 22 executable lines',
+      '  NUnit 3.14.0 tests: each test is a step, each fixture a scenario',
+      '  1 [Parallelizable] or [LevelOfParallelism] removed for the recording: the tests run one at a time',
+    ].join('\n');
+    expect(testsSaid(output)).toBe(
+      'NUnit 3.14.0 tests: each test is a step, each fixture a scenario; 1 [Parallelizable] or [LevelOfParallelism] removed for the recording: the tests run one at a time'
+    );
+  });
+
+  it('is null for an assembly with no tests', () => {
+    expect(testsSaid('veyr-weave: Shop.Api.dll -> /x/Shop.Api.dll\n  3 source files')).toBeNull();
   });
 });

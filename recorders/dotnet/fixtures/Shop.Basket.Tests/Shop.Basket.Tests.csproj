@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- NUnit tests of Shop.Basket, recorded with the tests as the source of steps. Not changed in any way
+       for Veyr: the weaver adds what it needs to the built assembly for the length of a recording. -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="$(NUnitVersion)" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <!-- Only to have nunit3-console.exe on disk: the other way .NET Framework tests are run. -->
+    <PackageReference Include="NUnit.ConsoleRunner" Version="3.22.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shop.Basket\Shop.Basket.csproj" />
+  </ItemGroup>
+</Project>

@@ -301,6 +301,23 @@ namespace Veyr.Recorder
         // Replaced, never changed in place, so Enter can read it without a lock.
         private volatile MethodEntry[] _methods = new MethodEntry[0];
 
+        // "assembly|key" -> method, for whoever has a MethodInfo and wants its source: the step source, which is
+        // handed the test method by the test framework. The key is the weaver's: "Type+Nested::Name/argc".
+        private readonly Dictionary<string, MethodEntry> _byKey = new Dictionary<string, MethodEntry>();
+
+        /// <summary>The recorded method this MethodInfo names, or null.</summary>
+        internal MethodEntry Find(System.Reflection.MethodInfo method)
+        {
+            Type type = method.DeclaringType;
+            if (type == null) return null;
+            if (type.IsGenericType) type = type.GetGenericTypeDefinition();
+            string key = type.Assembly.GetName().Name + "|" + type.FullName + "::" + method.Name + "/" + method.GetParameters().Length;
+            lock (_gate)
+            {
+                return _byKey.TryGetValue(key, out MethodEntry entry) ? entry : null;
+            }
+        }
+
         internal MethodEntry Method(int id)
         {
             MethodEntry[] methods = _methods;
@@ -320,21 +337,27 @@ namespace Veyr.Recorder
 
         /// <summary>
         /// The map is text, one record per line, tab separated:
+        ///   A  assembly-name
         ///   F  path-as-in-the-pdb  executable-lines ("3,5-9,12")
-        ///   M  file-index  first-line  last-line  name
+        ///   M  file-index  first-line  last-line  name  key
         /// File n of the map owns hits[n], a byte per source line.
         /// </summary>
         internal int Add(byte[][] hits, string map, string root)
         {
             var files = new List<FileEntry>();
             var methods = new List<MethodEntry>();
+            string assembly = null;
             lock (_gate)
             {
                 foreach (string line in map.Split('\n'))
                 {
                     if (line.Length == 0) continue;
                     string[] parts = line.Split('\t');
-                    if (parts[0] == "F")
+                    if (parts[0] == "A")
+                    {
+                        assembly = parts[1];
+                    }
+                    else if (parts[0] == "F")
                     {
                         string relative = Paths.Relative(root, parts[1]);
                         // A file outside the root still needs an entry: its methods index into `files`.
@@ -351,13 +374,15 @@ namespace Veyr.Recorder
                     }
                     else if (parts[0] == "M")
                     {
-                        methods.Add(new MethodEntry
+                        var method = new MethodEntry
                         {
                             File = files[int.Parse(parts[1])],
                             Line = int.Parse(parts[2]),
                             End = int.Parse(parts[3]),
                             Name = parts[4],
-                        });
+                        };
+                        methods.Add(method);
+                        if (assembly != null && parts.Length > 5) _byKey[assembly + "|" + parts[5]] = method;
                     }
                 }
 

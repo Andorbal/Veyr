@@ -1,0 +1,11 @@
+<Project>
+  <!-- One build per NUnit version, side by side: dotnet build -p:NUnitVersion=3.14.0 writes to
+       bin/nunit-3.14.0/, and dotnet test -p:NUnitVersion=3.14.0 runs that build. -->
+  <PropertyGroup>
+    <NUnitVersion Condition="'$(NUnitVersion)' == ''">4.6.1</NUnitVersion>
+    <BaseIntermediateOutputPath>obj/nunit-$(NUnitVersion)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/nunit-$(NUnitVersion)/</BaseOutputPath>
+    <!-- Every version's obj/ is beside the others: none of it is source. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

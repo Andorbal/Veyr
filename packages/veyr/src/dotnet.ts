@@ -140,10 +140,17 @@ export function weave(
   // A recording that was killed leaves woven assemblies behind: start from the originals.
   restore(tools, all);
   const woven: string[] = [];
+  const tests: string[] = [];
   for (const assembly of all) {
     const result = run(tools, [assembly]);
-    if (result.ok) woven.push(assembly);
-    else log(`veyr: ${path.basename(assembly)} is not recorded: ${result.output.split('\n').pop() ?? ''}`);
+    if (!result.ok) {
+      log(`veyr: ${path.basename(assembly)} is not recorded: ${result.output.split('\n').pop() ?? ''}`);
+      continue;
+    }
+    woven.push(assembly);
+    // The weaver says so when an assembly holds tests that will report the steps.
+    const said = testsSaid(result.output);
+    if (said) tests.push(`veyr: ${path.basename(assembly)}: ${said}`);
   }
   if (!woven.length) {
     restore(tools, all);
@@ -152,7 +159,20 @@ export function weave(
   log(
     `veyr: recording ${woven.length} .NET ${woven.length === 1 ? 'assembly' : 'assemblies'}: ${woven.map((file) => path.basename(file)).join(', ')}`
   );
+  for (const line of tests) log(line);
   return woven;
+}
+
+/**
+ * What the weaver printed about tests in an assembly, as one line, or null:
+ * "NUnit 4.6.0 tests: each test is a step, each fixture a scenario; 1 [Parallelizable] … removed …".
+ */
+export function testsSaid(output: string): string | null {
+  const lines = output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^NUnit \S+ tests:/.test(line) || /\[Parallelizable\].* removed/.test(line));
+  return lines.length ? lines.join('; ') : null;
 }
 
 /** The environment a .NET process needs to report requests and SQL. */

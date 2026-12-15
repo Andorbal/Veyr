@@ -1,4 +1,4 @@
-// The socket to the collector: handshake, a writer thread that turns buffered records into JSON lines,
+// The recorder's socket to the collector: the handshake (Wire), a writer thread that turns buffered records into JSON lines,
 // and a reader thread that answers `mark`.
 using System;
 using System.Collections.Generic;
@@ -13,8 +13,6 @@ namespace Veyr.Recorder
 {
     internal sealed class Connection
     {
-        private const int ConnectTimeoutMs = 1000;
-        private const int WelcomeTimeoutMs = 2000;
         private const int FlushEveryMs = 20;
         private const int SendAtChars = 256 * 1024;
 
@@ -23,14 +21,10 @@ namespace Veyr.Recorder
         // answer to a mark therefore waits, up to this long, for requests in flight to end.
         private static readonly int s_settleMs = SettleMs();
 
-        private static readonly Regex s_type = new Regex("\"type\"\\s*:\\s*\"([^\"]*)\"");
         private static readonly Regex s_step = new Regex("\"step\"\\s*:\\s*(\\d+)");
         private static readonly Regex s_root = new Regex("\"root\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
-        private static readonly UTF8Encoding s_utf8 = new UTF8Encoding(false);
 
-        private readonly Socket _socket;
-        private readonly NetworkStream _stream;
-        private readonly StreamReader _reader;
+        private readonly Wire _wire;
 
         // Held for every write, so a step's events, its counters and its `marked` go out in order.
         private readonly object _writeGate = new object();
@@ -40,11 +34,9 @@ namespace Veyr.Recorder
         /// <summary>The repository root that every `file` is made relative to.</summary>
         internal string Root { get; private set; }
 
-        private Connection(Socket socket)
+        private Connection(Wire wire)
         {
-            _socket = socket;
-            _stream = new NetworkStream(socket, false);
-            _reader = new StreamReader(_stream, s_utf8);
+            _wire = wire;
         }
 
         /// <summary>
@@ -54,72 +46,25 @@ namespace Veyr.Recorder
         /// </summary>
         internal static Connection TryOpen()
         {
-            string address = Environment.GetEnvironmentVariable("VEYR_COLLECTOR");
-            if (string.IsNullOrEmpty(address)) return null;
-
-            Uri uri;
-            if (!Uri.TryCreate(address, UriKind.Absolute, out uri) || uri.Scheme != "tcp")
-            {
-                Log.Debug("VEYR_COLLECTOR is not a tcp:// address: " + address);
-                return null;
-            }
-            string token = null;
-            foreach (string pair in uri.Query.TrimStart('?').Split('&'))
-            {
-                if (pair.StartsWith("token=", StringComparison.Ordinal)) token = Uri.UnescapeDataString(pair.Substring(6));
-            }
-
-            Socket socket = null;
+            Wire wire = Wire.Open("dotnet", ProcessName(), "server");
+            if (wire == null) return null;
             try
             {
-                socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                IAsyncResult pending = socket.BeginConnect(uri.Host, uri.Port, null, null);
-                if (!pending.AsyncWaitHandle.WaitOne(ConnectTimeoutMs)) throw new TimeoutException("connect timed out");
-                socket.EndConnect(pending);
-
-                var connection = new Connection(socket);
-                var hello = new StringBuilder();
-                hello.Append("{\"type\":\"hello\",\"v\":0,\"provider\":\"dotnet\",\"process\":");
-                Json.String(hello, ProcessName());
-                hello.Append(",\"kind\":\"server\"");
-                if (token != null)
-                {
-                    hello.Append(",\"token\":");
-                    Json.String(hello, token);
-                }
-                hello.Append("}\n");
-                connection.WriteRaw(hello.ToString());
-
-                socket.ReceiveTimeout = WelcomeTimeoutMs;
-                string welcome = connection._reader.ReadLine();
-                if (welcome == null || s_type.Match(welcome).Groups[1].Value != "welcome")
-                {
-                    throw new IOException("the collector did not answer hello with welcome");
-                }
-                socket.ReceiveTimeout = 0;
-
                 string root = Environment.GetEnvironmentVariable("VEYR_ROOT");
                 if (string.IsNullOrEmpty(root))
                 {
-                    Match match = s_root.Match(welcome);
+                    Match match = s_root.Match(wire.Welcome);
                     if (match.Success) root = Regex.Unescape(match.Groups[1].Value);
                 }
                 if (string.IsNullOrEmpty(root)) throw new IOException("no VEYR_ROOT and no root in welcome");
-                connection.Root = Path.GetFullPath(root);
-                Log.Debug("connected to " + uri.Host + ":" + uri.Port + ", root " + connection.Root);
+                var connection = new Connection(wire) { Root = Path.GetFullPath(root) };
+                Log.Debug("connected, root " + connection.Root);
                 return connection;
             }
             catch (Exception error)
             {
                 Log.Debug("not recording: " + error.Message);
-                try
-                {
-                    socket?.Dispose();
-                }
-                catch
-                {
-                    // Nothing to do about a socket that will not close.
-                }
+                wire.Close();
                 return null;
             }
         }
@@ -134,27 +79,22 @@ namespace Veyr.Recorder
         {
             string name = Environment.GetEnvironmentVariable("VEYR_PROCESS");
             if (!string.IsNullOrEmpty(name)) return name;
+            string entry;
             try
             {
-                return System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "dotnet";
+                entry = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
             }
             catch
             {
-                return "dotnet";
+                entry = null;
             }
+            // The process that runs a project's tests, whatever runner started it, is "tests": the name the
+            // Node recorder gives a test worker too. Its own name (testhost, nunit-agent) says nothing to a reader.
+            if (TestRun.Booted || TestRun.IsTestHost(entry)) return "tests";
+            return entry ?? "dotnet";
         }
 
-        internal void Close()
-        {
-            try
-            {
-                _socket.Dispose();
-            }
-            catch
-            {
-                // Already gone.
-            }
-        }
+        internal void Close() => _wire.Close();
 
         internal void Start()
         {
@@ -162,6 +102,14 @@ namespace Veyr.Recorder
             new Thread(WriteLoop) { IsBackground = true, Name = "veyr-writer" }.Start();
             new Thread(ReadLoop) { IsBackground = true, Name = "veyr-reader" }.Start();
             AppDomain.CurrentDomain.ProcessExit += (sender, args) => Guarded(Flush);
+            // .NET Framework test runners load the tests into an AppDomain of their own and unload it when
+            // they are done. Its threads go with it, but not its socket: closed here, so the collector stops
+            // asking a provider that can no longer answer.
+            AppDomain.CurrentDomain.DomainUnload += (sender, args) =>
+            {
+                Guarded(Flush);
+                Rt.Deactivate("the AppDomain is unloading");
+            };
         }
 
         private void WriteLoop()
@@ -178,9 +126,9 @@ namespace Veyr.Recorder
             try
             {
                 string line;
-                while ((line = _reader.ReadLine()) != null)
+                while ((line = _wire.Reader.ReadLine()) != null)
                 {
-                    if (s_type.Match(line).Groups[1].Value != "mark") continue;
+                    if (Wire.TypeOf(line) != "mark") continue;
                     Match step = s_step.Match(line);
                     if (step.Success) AnswerMark(int.Parse(step.Groups[1].Value, CultureInfo.InvariantCulture));
                 }
@@ -336,10 +284,123 @@ namespace Veyr.Recorder
             WriteRaw(text);
         }
 
-        private void WriteRaw(string text)
+        private void WriteRaw(string text) => _wire.Write(text);
+    }
+
+    /// <summary>
+    /// One socket to the collector, after the handshake: `hello` sent, `welcome` read. The recorder holds one,
+    /// and a test process holds a second for its step source.
+    /// </summary>
+    internal sealed class Wire
+    {
+        private const int ConnectTimeoutMs = 1000;
+        private const int WelcomeTimeoutMs = 2000;
+
+        private static readonly Regex s_type = new Regex("\"type\"\\s*:\\s*\"([^\"]*)\"");
+        private static readonly UTF8Encoding s_utf8 = new UTF8Encoding(false);
+
+        private readonly Socket _socket;
+        private readonly NetworkStream _stream;
+
+        internal readonly StreamReader Reader;
+
+        /// <summary>The collector's `welcome` line, as it came.</summary>
+        internal string Welcome { get; private set; }
+
+        private Wire(Socket socket)
+        {
+            _socket = socket;
+            _stream = new NetworkStream(socket, false);
+            Reader = new StreamReader(_stream, s_utf8);
+        }
+
+        /// <summary>The `type` of a message from the collector.</summary>
+        internal static string TypeOf(string line) => s_type.Match(line).Groups[1].Value;
+
+        /// <summary>Connect to VEYR_COLLECTOR and shake hands, or return null (and say why under VEYR_DEBUG).</summary>
+        internal static Wire Open(string provider, string process, string kind)
+        {
+            string address = Environment.GetEnvironmentVariable("VEYR_COLLECTOR");
+            if (string.IsNullOrEmpty(address)) return null;
+
+            Uri uri;
+            if (!Uri.TryCreate(address, UriKind.Absolute, out uri) || uri.Scheme != "tcp")
+            {
+                Log.Debug("VEYR_COLLECTOR is not a tcp:// address: " + address);
+                return null;
+            }
+            string token = null;
+            foreach (string pair in uri.Query.TrimStart('?').Split('&'))
+            {
+                if (pair.StartsWith("token=", StringComparison.Ordinal)) token = Uri.UnescapeDataString(pair.Substring(6));
+            }
+
+            Socket socket = null;
+            try
+            {
+                socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                IAsyncResult pending = socket.BeginConnect(uri.Host, uri.Port, null, null);
+                if (!pending.AsyncWaitHandle.WaitOne(ConnectTimeoutMs)) throw new TimeoutException("connect timed out");
+                socket.EndConnect(pending);
+
+                var wire = new Wire(socket);
+                var hello = new StringBuilder();
+                hello.Append("{\"type\":\"hello\",\"v\":0,\"provider\":");
+                Json.String(hello, provider);
+                hello.Append(",\"process\":");
+                Json.String(hello, process);
+                hello.Append(",\"kind\":");
+                Json.String(hello, kind);
+                if (token != null)
+                {
+                    hello.Append(",\"token\":");
+                    Json.String(hello, token);
+                }
+                hello.Append("}\n");
+                wire.Write(hello.ToString());
+
+                socket.ReceiveTimeout = WelcomeTimeoutMs;
+                string welcome = wire.Reader.ReadLine();
+                if (welcome == null || TypeOf(welcome) != "welcome")
+                {
+                    throw new IOException("the collector did not answer hello with welcome");
+                }
+                socket.ReceiveTimeout = 0;
+                wire.Welcome = welcome;
+                Log.Debug(provider + " (" + process + ") connected to " + uri.Host + ":" + uri.Port);
+                return wire;
+            }
+            catch (Exception error)
+            {
+                Log.Debug(provider + " not connected: " + error.Message);
+                try
+                {
+                    socket?.Dispose();
+                }
+                catch
+                {
+                    // Nothing to do about a socket that will not close.
+                }
+                return null;
+            }
+        }
+
+        internal void Write(string text)
         {
             byte[] bytes = s_utf8.GetBytes(text);
             _stream.Write(bytes, 0, bytes.Length);
+        }
+
+        internal void Close()
+        {
+            try
+            {
+                _socket.Dispose();
+            }
+            catch
+            {
+                // Already gone.
+            }
         }
     }
 
