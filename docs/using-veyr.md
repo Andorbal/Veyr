@@ -78,7 +78,7 @@ Run these from the project's repository root and note the answers. You need all 
 | 1 | Is it a git repository? | `git rev-parse --show-toplevel` prints a path. If not: stop, Veyr needs one |
 | 2 | Are there Playwright tests in TypeScript or JavaScript? | A file named `playwright.config.ts`, `.js` or `.mjs` exists (look in the root, `e2e/`, `tests/`) |
 | 3 | Is there server code in C#? | A `.csproj` file exists outside `bin/` and `obj/` |
-| 4 | Which .NET? | In each `.csproj`: `<TargetFramework>net8.0</TargetFramework>` (or `net9.0`, `net10.0`) is **modern .NET**. `<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>` or `<TargetFramework>net48</TargetFramework>` is **.NET Framework** |
+| 4 | Which .NET? | Look at the **host** project: the web project or the `.exe` that is started, not the libraries it uses. `<TargetFramework>net8.0</TargetFramework>` (or `net9.0`, `net10.0`) is **modern .NET**. `<TargetFrameworkVersion>v4.8</TargetFrameworkVersion>` or `<TargetFramework>net48</TargetFramework>` is **.NET Framework**. A library on `netstandard2.0`, or with several targets, is recorded through the copy in its host's build folder. A solution may have a host of each kind: see [both kinds in one repository](#both-kinds-of-net-in-one-repository) |
 | 5 | Does the application have pages, or only an HTTP API? | Pages: HTML, Razor views, a front-end folder. API only: controllers or endpoints that return JSON |
 | 6 | How is the application started, and at which URL? | Node: the `scripts` in `package.json`, and the `webServer` section of the Playwright config. .NET: `Properties/launchSettings.json`, the README. If nothing names a port, choose a free one (this guide uses 5080) and set it yourself: `ASPNETCORE_URLS` for .NET, usually `PORT` for Node |
 
@@ -381,7 +381,9 @@ SQL is missing).
 ## The .NET Framework part (experimental)
 
 **Nothing here has been run.** Tell the person that before you start, and report exactly what
-happened. The full notes are in [dotnet-setup.md](dotnet-setup.md), Part 3.
+happened. The full notes are in [dotnet-setup.md](dotnet-setup.md), Part 3. What the machine needs
+(Visual Studio or its Build Tools, how to find `msbuild`, restoring packages, IIS Express) is in
+[dotnet-work.md](dotnet-work.md), "What the machine needs".
 
 What to expect when it works: C# methods and the lines that ran, per step. **Not** the request
 arriving at the server, and **not** SQL: neither is built for .NET Framework.
@@ -389,11 +391,15 @@ arriving at the server, and **not** SQL: neither is built for .NET Framework.
 The application must target **.NET Framework 4.7.2 or later**, run on Windows, and be started by
 Veyr (not by Visual Studio, not by full IIS).
 
-1. Build with portable `.pdb` files. This changes no project file:
+1. Build with portable `.pdb` files. This changes no project file. `msbuild` is on the PATH only
+   in "Developer PowerShell for VS"; elsewhere, find it as dotnet-work.md shows.
 
    ```powershell
-   msbuild YourApp.sln /p:Configuration=Debug /p:DebugType=portable
+   msbuild YourApp.sln /restore /p:Configuration=Debug /p:DebugType=portable
    ```
+
+   An SDK-style project that targets `net48` builds with
+   `dotnet build -p:DebugType=portable` instead, into `bin\Debug\net48\`.
 
 2. Use Path B or C for the steps, with this config. A web project's assemblies are in `bin\`
    directly:
@@ -418,6 +424,27 @@ Veyr (not by Visual Studio, not by full IIS).
 
 3. Record and check as in steps 4 and 5. In step 5, expect calls and files for the server and
    **no** "requests received" and **no** SQL.
+
+## Both kinds of .NET in one repository
+
+An application in the middle of a move from .NET Framework to modern .NET has a host of each kind.
+
+- **They run separately:** one config per host, each with its own `out`, and name the config in
+  every command, `report` included. Without `--config`, `veyr report` reads `.veyr`, which is not
+  where these recordings are.
+
+  ```
+  veyr record --config veyr.core.json          # "out": ".veyr-core"
+  veyr report --config veyr.core.json
+  veyr record --config veyr.framework.json     # "out": ".veyr-framework"
+  veyr report --config veyr.framework.json
+  ```
+
+- **One forwards requests to the other:** one config, with both under `processes` and globs for
+  both build folders in `dotnet.weave`. Both are recorded. The request from one to the other is
+  not drawn as one arrow: the .NET recorder does not report the requests a server sends.
+
+Exclude each output folder: `.veyr*/` in `.git/info/exclude` covers them.
 
 ## Step 4: record
 
@@ -500,16 +527,18 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 | What you see | Cause | Do this |
 |---|---|---|
 | `NO SCENARIO WAS RECORDED` | The scenario command failed before its first scenario, or is not a step source | Read the output of `veyr record` above the summary for an error. Run the `steps.run` command by hand. Path B: is `await veyr.ready` there? Is `@veyr/sdk` installed? |
-| `… did not answer at … within 60 seconds` | The application did not start, or `ready` is the wrong URL | Run the `run` command by hand from the `cwd` folder and read its error. Check the port |
+| `… did not answer at … within 60 seconds` | The application did not start, `ready` is the wrong URL, or the application takes longer than that to start | Run the `run` command by hand from the `cwd` folder and read its error. Check the port. If it starts, but slowly (a large site under IIS Express): add `"readyTimeout": 300` (seconds) beside `ready`, and make `ready` a URL that is cheap to answer |
 | Windows: `Cannot find module '…\@playwright\test\cli.js'` | `npx` cannot start a Playwright that pnpm installed | Use the project's package manager: `pnpm exec playwright test …` in place of `npx playwright test …` |
 | `dotnet.weave: "…" names no assembly` | The glob matches nothing | List the folder. Check `Debug`, the framework folder name, and that you built |
+| `X.dll is not recorded: … its .pdb is a Windows PDB, which cannot be read` | An old-style .NET Framework project, which writes that format by default | Build with `/p:DebugType=portable` |
 | `X.dll is not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, build once with `-p:DebugType=portable` |
 | `The .NET recorder is not built` | Step 1's two `dotnet build` commands were not run | Run them |
 | A server line says `NOTHING inside any step` | The server ran, but not under Veyr, or its code is outside `sources` | Was something already listening on that port before the run? Stop it. Is the server started by `processes`? Does `sources.include` match its files? |
 | A Node server line says `NOTHING`, and the server is started from built files (`node dist/server.js`) | `dist/` and `build/` are never counted as application code | Start the server with the project's development command, the one that runs the source files (`tsx`, `node src/server.ts`, `npm run dev`) |
 | The `browser` line shows no calls, or page functions have one-letter names | The page's scripts are a production bundle without source maps, or are served from a folder Veyr does not look in | Run the application's development server instead of a production build. If that changes nothing, tell the person where the page scripts are |
 | .NET: requests and SQL, but no calls | The assemblies that ran are not the ones that were rewritten | Keep `--no-build`. Point `weave` at the folder the application runs from |
-| .NET: calls, but no requests received | The startup hook did not load: the target is older than .NET 8 | Not supported below .NET 8 |
+| .NET: the application will not start under `veyr record`, and starts by hand | The startup hook cannot load: the target is older than .NET 8 | Not supported below .NET 8. Tell the person the target framework |
+| .NET: calls, but no requests received | The startup hook was not loaded: something between Veyr and the application dropped the environment (a launcher script, a container), or the application is not ASP.NET Core | Start the application directly, with the `dotnet run` form above. .NET Framework: expected, requests are not built there |
 | .NET: calls and requests, no `sql:` line | The application reaches the database without EF Core, through a driver Veyr has not been run with | Tell the person the data access library and its version |
 | Functions are listed but `0 files` in the summary, or C# files are missing | `sources.include` matches nothing, or the build writes `/_/…` paths into the `.pdb` | Use `"**/*.cs"`. Build without `ContinuousIntegrationBuild` |
 | A step lists no application functions, others do | That step did not reach the server, or it only ran code that is not a named function | `veyr report --step <id>` shows what the step did |
@@ -551,7 +580,8 @@ to look at first: either a scenario is missing, or the code cannot be reached.
 | `processes.<name>.run` | Command that starts an application. Runs through the system shell |
 | `processes.<name>.cwd` | Folder to run it in, relative to the config file. Default: the config file's folder |
 | `processes.<name>.env` | Environment variables for it |
-| `processes.<name>.ready` | URL that answers once it is up. Veyr waits up to 60 seconds |
+| `processes.<name>.ready` | URL that answers once it is up. Any status counts |
+| `processes.<name>.readyTimeout` | Seconds to wait for it. Default 60 |
 | `steps.run`, `steps.cwd`, `steps.env` | The command that runs the scenarios. `veyr record -- <command>` overrides `run` |
 | `dotnet.weave` | Globs for the project's own built `.dll` files, relative to the config file |
 | `sources.include`, `sources.exclude` | Which files are application code, relative to the repository root. Default: `src/`, `app/`, `lib/` at any depth. Tests, `node_modules`, `bin` and `obj` are always left out |

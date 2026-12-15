@@ -277,7 +277,9 @@ The table is the last of five runs of the benchmark; the ranges below are over a
 ## .NET Framework 4.x (untested)
 
 **Nothing in this section was run.** There is no .NET Framework on macOS. What follows is reasoning,
-marked by how sure I am.
+marked by how sure I am. The same work as a list of pieces to build, each with its place in the
+code and the check that says it is done, is in [dotnet-work.md](dotnet-work.md), "The Framework
+pieces".
 
 What should carry over unchanged:
 
@@ -311,9 +313,11 @@ What is different and needs building:
   *This is the first thing to prove on Windows.*
 - **SQL.** There is no diagnostics channel in the Framework's `System.Data.SqlClient`. By how the app
   talks to the database:
-  - **EF6:** `DbInterception.Add(IDbCommandInterceptor)`, a global registration the recorder can make
-    by reflection when `EntityFramework.dll` is loaded. Gives text and parameters, sync and async.
-    *Confident it exists and fits.*
+  - **EF6:** `DbInterception.Add(IDbCommandInterceptor)`, a global registration. Gives text and
+    parameters, sync and async. *Confident it exists and fits.* (An earlier version of this note
+    said the recorder could register it "by reflection". It cannot: the interceptor is a class
+    that implements an EF6 interface, so it has to be compiled against `EntityFramework.dll`, in a
+    small assembly of its own. See [dotnet-work.md](dotnet-work.md), F3.)
   - **Raw ADO.NET and Dapper:** have the weaver rewrite the *call sites*: `callvirt
     DbCommand::ExecuteReader` (and `ExecuteNonQuery`, `ExecuteScalar`, the async forms) become calls to
     a recorder shim that reports the text and then makes the real call. This covers the app's own
@@ -414,6 +418,6 @@ reads `Program.Main.lambda → OrderService.PlaceAsync → InventoryService.Rese
 Products, StockPolicy.CanReserve, UPDATE Products`, then `PriceCalculator.Total`, `INSERT Orders`,
 `PlaceResult.Placed`, and the 201. The code drawer shows the C# source with the lines that ran.
 
-Not yet done: `veyr record` does not weave for you (the config names an already-woven folder), and
-nothing here has run on .NET Framework.
+Since then: `veyr record` weaves for you (`dotnet.weave` in the config; it rewrites the build
+output in place and puts it back afterwards). Still true: nothing here has run on .NET Framework.
 

@@ -152,7 +152,8 @@ shown.
   "dotnet": { "weave": ["src/Shop.Api/bin/Debug/net8.0/Shop.*.dll"] },
   "processes": {
     "api": {
-      "run": "dotnet run --no-build --project src/Shop.Api -- --urls http://127.0.0.1:5080",
+      "run": "dotnet run --no-build --no-launch-profile --project src/Shop.Api",
+      "env": { "ASPNETCORE_URLS": "http://127.0.0.1:5080" },
       "ready": "http://127.0.0.1:5080/health"
     }
   },
@@ -245,7 +246,8 @@ Everything Veyr loads inside another project's process is compiled to CommonJS, 
 runner may reach it through any mix of `import` and `require`.
 
 [CLAUDE.md](CLAUDE.md) has the rules for working here (they apply to people too), and
-[docs/plan.md](docs/plan.md) says where the build stands and what to do next. CI runs the checks on
+[docs/plan.md](docs/plan.md) says where the build stands and what to do next. [docs/dotnet-work.md](docs/dotnet-work.md)
+is where the .NET work continues, .NET Framework included. CI runs the checks on
 Linux and on Windows for every pull request.
 
 ## Licence

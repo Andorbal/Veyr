@@ -5,9 +5,10 @@ step, what the code did: requests, the call chain, SQL, rows changed, the lines 
 changed lines that never ran. Open source (MIT), public at `github.com/Andorbal/Veyr`. Andrew Benz
 owns it; Claude implements.
 
-This file is for work **on** Veyr. To **use** Veyr on another project, follow
-[`docs/using-veyr.md`](docs/using-veyr.md) step by step: it is written for that, for an agent of
-any size.
+This file is for work **on** Veyr, for any agent or person (`AGENTS.md` points here). To **use**
+Veyr on another project, follow [`docs/using-veyr.md`](docs/using-veyr.md) step by step: it is
+written for that, for an agent of any size. To do both at once, with a .NET application in front of
+you, start at [`docs/dotnet-work.md`](docs/dotnet-work.md).
 
 ## Where things are
 
@@ -22,13 +23,15 @@ any size.
 | `docs/format.md`, `schema/` | The recording format; the schema is generated |
 | `docs/providers.md` | How a project reports what Veyr cannot see |
 | `docs/dotnet-spike.md` | What the .NET recorder proved, and the open design questions |
-| `docs/dotnet-setup.md` | First session on Windows and on .NET Framework |
+| `docs/dotnet-setup.md` | A .NET application and a Windows machine: what to expect, what to find out |
+| `docs/dotnet-work.md` | **The .NET work**: the order, the loop for changing the recorder, the .NET Framework pieces and what "done" means for each |
 
 ## Commands
 
 ```bash
 pnpm install
 pnpm build                       # both packages; needed before anything that runs dist/
+pnpm build:dotnet                # the weaver, the recorder and the startup hook, in Release
 pnpm check                       # format, lint, build, types, unit tests, fixture recordings
 pnpm test                        # unit tests only
 pnpm test:fixtures               # records fixtures/ with the built command line (needs Chromium)
@@ -37,7 +40,12 @@ recorders/dotnet/e2e/run.sh      # the .NET checks: build, weave, about 70 asser
 ```
 
 Needs Node 22.15 or later, pnpm (through corepack), Playwright's Chromium
-(`npx playwright install chromium`), and the .NET 10 SDK for anything under `recorders/dotnet`.
+(`pnpm exec playwright install chromium`), and the .NET 10 SDK for anything under
+`recorders/dotnet`.
+
+`veyr record` uses the .NET tools from `bin/Release` only. After a change under
+`recorders/dotnet/src`, run `pnpm build:dotnet`, or the change is not in what you record with. A
+plain `dotnet build` (Debug) is not looked at, and nothing warns you.
 
 ## Before every commit
 
@@ -47,6 +55,9 @@ pnpm check                       # 2. verify: exit 0
 recorders/dotnet/e2e/run.sh      # 3. when you touched recorders/dotnet, record.ts, dotnet.ts or processes.ts
 ```
 
+The same three on Windows, in Git Bash or PowerShell 7 (`bash recorders/dotnet/e2e/run.sh` from
+PowerShell); CI runs them there too. `docs/dotnet-work.md`, "The gate on Windows", has the details.
+
 **Zero warnings and zero errors.** Lint runs with `--max-warnings 0`. Never downgrade a rule,
 never carry a "known" warning: fix the cause. Read the real exit code; do not pipe a check through
 `tail` and trust the last line.
@@ -55,10 +66,24 @@ never carry a "known" warning: fix the cause. Read the real exit code; do not pi
 
 - Work on a feature branch. **Never commit or push to `main`, and never merge a pull request.**
   Andrew reviews and merges.
+- **Which branch to start from.** If `main` holds the code (`git log --oneline origin/main` shows
+  more than the first commit), branch from `main` and open the pull request against `main`.
+  Until then everything is on `bootstrap-core`, the first pull request: branch from
+  `origin/bootstrap-core` and open your pull request with **`bootstrap-core` as its base**, so
+  that it shows only your commits. Do not add commits to `bootstrap-core` itself unless Andrew
+  asks.
+- **Before the first commit on a machine**, run `git config user.name` and `git config
+  user.email`. This repository is public and so is every commit's author. If the identity is an
+  employer's or one Andrew has not said to use here, stop and ask him which to use.
+- **Pushing.** If `git push` is refused, the account on this machine has no write access: do not
+  look for another account or token. Fork, push there, and open the pull request from the fork; or
+  ask Andrew for access.
+- CI runs on pull requests, not on pushed branches. To have a change run on Linux and Windows
+  before it is ready, open the pull request **as a draft**.
 - A pull request description has a `## Tests` section: the exact commands run and their results,
   and what was **not** run.
-- Commit messages say what changed and why, in plain sentences. They end with the
-  `Co-Authored-By` line your session gives you.
+- Commit messages say what changed and why, in plain sentences. If your tool gives you a
+  `Co-Authored-By` line for commits, end with it; otherwise add none.
 - **This repository is public. Never name a private project in it**: not in files, commit
   messages, branch names or pull request text. That covers its name, abbreviations, feature names,
   ticket and pull request numbers, commit ids, people, hosts and customers. Write "a private
@@ -66,6 +91,40 @@ never carry a "known" warning: fix the cause. Read the real exit code; do not pi
   such names.
 - Never put a recording (`recording.jsonl`, `frames/`, `site/`) from a real application in the
   repository or in a pull request: it holds that application's source and data.
+
+## Beside a private application
+
+Veyr is developed next to applications that are not public. What crosses from one into this
+repository is decided here.
+
+**May be written here** (files, commits, pull requests, issues): what Veyr has to support, said
+generally. "A solution with projects on `net48` and on `net8.0`." "EF6 6.4 on SQL Server."
+"Strong-named assemblies." "An `async` action that awaits twice loses its parent." Version numbers
+of public libraries are fine.
+
+**May never be written here:** anything that says *which* application. Its name, its
+abbreviations, namespaces, type and method names, file paths, hosts, database and table names,
+routes, feature names, ticket and pull request numbers, people, customers. Nor output that contains
+them: a stack trace, `VEYR_DEBUG` output, `veyr report` output, `meta.json` (it holds the
+repository's path, process names and step titles), a screenshot, a recording.
+
+So, when Veyr falls short on a private application:
+
+1. **Reproduce the fault in a fixture in this repository**, using none of the application's code
+   or names. The fixture is what you commit, what the pull request describes and what CI runs.
+   `docs/dotnet-work.md`, "Changing the recorder: the loop", says which fixture.
+2. If you cannot reproduce it yet, write down the general form of what you saw in `docs/plan.md`
+   ("What to do next") or in an issue, and say that it has no fixture.
+3. **Facts and output that name the application stay on that machine**, outside this repository:
+   in the application's own git-ignored `veyr/` folder, or wherever Andrew says. They are for him
+   and for you, not for a commit.
+4. Quoting output after removing the names is allowed only when what is left could describe any
+   application. If you are unsure whether a detail identifies the application, leave it out and
+   ask Andrew.
+
+"Stop and tell the person" in `docs/using-veyr.md` is written for someone who only uses Veyr. When
+you are also the one who can change Veyr: stop *using* it at that point, then fix the cause here by
+the steps above.
 
 ## Rules of the code
 
@@ -113,10 +172,11 @@ Two faults were found that way that no test inside the repository had caught.
 - `gh pr create` does not work there (the GitHub proxy refuses GraphQL). Open a pull request with
   `gh api repos/Andorbal/Veyr/pulls -f title=… -f head=<branch> -f base=main -F body=@body.md`.
 - A cloud session runs Linux. **Windows and .NET Framework cannot be tried there.** The `windows`
-  job in `.github/workflows/ci.yml` is how a change is run on Windows: push, then read that job.
+  job in `.github/workflows/ci.yml` is how a change is run on Windows: open a draft pull request,
+  then read that job.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request: `pnpm check` and `run.sh` on Linux (Node 22
-and 24), and Veyr's own checks on Windows. A red job is a finding. Fix the cause or, if it cannot be
+`.github/workflows/ci.yml` runs on every pull request (drafts too), not on pushed branches:
+`pnpm check` and `run.sh` on Linux (Node 22 and 24) and on Windows. A red job is a finding. Fix the cause or, if it cannot be
 fixed in this change, record it in `docs/plan.md`; never switch a check off to get a green run.

@@ -5,12 +5,20 @@ Windows machine of your own, on a real .NET application, and on .NET Framework. 
 what you should see at each stage, and what to bring back when a stage fails. A failure here is a
 finding, not a mistake on your side.
 
+It was first written for a person who would carry findings back to whoever works on Veyr. If you
+are both, the one at the machine *and* the one who changes Veyr, read
+[dotnet-work.md](dotnet-work.md) first: it gives the order of work, how to turn a finding into a
+change, and what the .NET Framework part still needs. Where this guide says "bring back", that is
+what to write down for yourself and for Andrew; where it shows `veyr explore`, which needs a person
+at the browser, an agent uses a script or a Playwright test instead
+([using-veyr.md](using-veyr.md), Paths B and C).
+
 ## What has been checked, and what has not
 
 | | State |
 |---|---|
 | Veyr's command line on macOS | Checked on every commit (`pnpm check`) |
-| Veyr's command line on **Windows** | Checked in CI on every pull request, on the fixtures only (Windows Server 2025, Node 24, .NET 10): the four checks of Part 1. Never on a person's machine: Part 1 is still the first thing to do on yours |
+| Veyr's command line on **Windows** | Checked in CI on every pull request, on the fixtures only (Windows Server 2025, Node 24, .NET 10): `pnpm check` and the complete .NET check, which include the four checks of Part 1. Never on a person's machine: Part 1 is still the first thing to do on yours |
 | Modern .NET (ASP.NET Core, EF Core on SQLite), one small fixture, macOS | Checked: calls, lines, requests, SQL, a browser linked through to C# |
 | Modern .NET on a **real application** | **Never run.** Part 2 |
 | SQL through `Microsoft.Data.SqlClient` / `System.Data.SqlClient` without EF Core | Subscribed to, **never run** (there was no SQL Server) |
@@ -45,7 +53,7 @@ pnpm install
 pnpm build
 dotnet build -c Release recorders\dotnet\src\Veyr.Weaver
 dotnet build -c Release recorders\dotnet\src\Veyr.StartupHook
-npx playwright install chromium
+pnpm exec playwright install chromium
 ```
 
 The rest of this guide writes `veyr` for `node C:\work\veyr\packages\veyr\dist\cli.js`. To have that
@@ -82,8 +90,10 @@ Three faults were found and fixed by the first CI runs on Windows: the build scr
 (single quotes in a `package.json` script), every step named Veyr's own file as its source
 (Windows stack frames were misread), and `npx` could not start Playwright in the fixtures.
 
-`recorders/dotnet/e2e/run.sh` (the complete .NET check, 70 or so assertions) is a bash script. It
-should run under Git Bash; it has not been tried there.
+`recorders/dotnet/e2e/run.sh` (the complete .NET check, 70 or so assertions) is a bash script. On
+Windows it runs under Git Bash, which Git for Windows installs: `bash recorders/dotnet/e2e/run.sh`.
+CI runs it that way. Anyone changing Veyr runs it, and `pnpm check`, before a commit
+([dotnet-work.md](dotnet-work.md), "The gate on Windows").
 
 ## Part 2: a modern .NET application (ASP.NET Core)
 
@@ -127,8 +137,8 @@ To keep it out of the repository for now, add a line `veyr/` to `.git\info\exclu
   },
   "processes": {
     "api": {
-      "run": "dotnet run --no-build --project ../src/Shop.Api -- --urls http://127.0.0.1:5080",
-      "env": { "ASPNETCORE_ENVIRONMENT": "Development" },
+      "run": "dotnet run --no-build --no-launch-profile --project ../src/Shop.Api",
+      "env": { "ASPNETCORE_URLS": "http://127.0.0.1:5080", "ASPNETCORE_ENVIRONMENT": "Development" },
       "ready": "http://127.0.0.1:5080/"
     }
   },
@@ -140,6 +150,10 @@ To keep it out of the repository for now, add a line `veyr/` to `.git\info\exclu
   matches any depth. Name the copies in the folder the application runs from.
 - **`processes.<name>.run`**: runs through the system's shell (`cmd.exe` on Windows), so write it
   as you would type it there. Put environment variables in `env`, not in front of the command.
+  `--no-launch-profile` makes `dotnet run` ignore `launchSettings.json`, so the URL and the
+  environment come from `env` alone.
+- **`processes.<name>.readyTimeout`**: seconds to wait for `ready` to answer. Default 60; a large
+  application may need more.
 - **`sources.include`**: which files count as your code, relative to the repository root. The
   defaults expect a `src/`, `app/` or `lib/` folder; `**/*.cs` is the safe choice for .NET.
   `bin/` and `obj/` are always left out, and so are folders named `test`, `tests`, `e2e`, `dist`,
@@ -155,7 +169,10 @@ cd veyr
 veyr explore http://127.0.0.1:5080/
 ```
 
-A browser window opens. Use the application for a minute, then close the window. Expect, in order:
+A browser window opens. Use the application for a minute, then close the window. (An agent cannot
+do this part: give `steps` a script or a Playwright test, as under "Other ways to supply the
+steps", and run `veyr record`. The lines below are the same but for the browser one.) Expect, in
+order:
 
 ```
 veyr: recording 2 .NET assemblies: Shop.Api.dll, Shop.Domain.dll
@@ -206,10 +223,11 @@ marked, and changed lines that no step ran are listed.
 | What you see | Likely cause | Try |
 |---|---|---|
 | `dotnet.weave: "…" names no assembly` | The glob does not match, or the project is not built | `dir` the folder; build; check the framework folder name |
+| `X.dll is not recorded: … its .pdb is a Windows PDB, which cannot be read` | An old-style .NET Framework project | Build with `/p:DebugType=portable` (Part 3) |
 | `X.dll is not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, set it to `portable` for this build |
-| The application will not start under `veyr record`, but starts by hand | The startup hook did not load (target framework below .NET 8), or the woven assembly was refused | Run again with `VEYR_DEBUG=1` set and keep the output |
+| The application will not start under `veyr record`, but starts by hand | The startup hook cannot load (target framework below .NET 8), or the woven assembly was refused | Run again with `VEYR_DEBUG=1` set and keep the output |
 | C# calls are missing, requests and SQL are there | The assemblies that ran are not the ones that were woven, or a build ran after weaving | Use `--no-build`; point `weave` at the folder the app runs from |
-| Requests and calls are there, SQL is missing | The app does not use EF Core, and the `SqlClient` listener (never run) did not report | Tell me the data access library and its version |
+| Requests and calls are there, SQL is missing | The app does not use EF Core, and the `SqlClient` listener (never run) did not report | Note the data access library and its version: it decides what to build (`docs/plan.md`, "What to do next", item 2) |
 | `0 files`, or C# files missing from the page | `sources.include` does not match, or the build is deterministic (`ContinuousIntegrationBuild=true` writes `/_/…` paths into the `.pdb`) | Use `**/*.cs`; build without that property |
 | Steps are there but the C# under them is empty, and it worked a moment ago | A previous run was killed hard and left the app running on the port | Stop the leftover process |
 | Recording is very slow in one step | A method called tens of thousands of times: each recorded call costs about 50 ns and an event | Leave the assembly that holds it out of `weave` |
@@ -267,7 +285,12 @@ want recorded, for the Debug configuration:
 
 Visual Studio 2017 (15.3) or later builds this. Stack traces and the debugger keep working on
 4.7.1 and later. If you would rather not change project files yet, pass it on the command line for
-one build: `msbuild YourApp.sln /p:DebugType=portable /p:Configuration=Debug`.
+one build: `msbuild YourApp.sln /restore /p:DebugType=portable /p:Configuration=Debug`.
+
+`msbuild` is on the PATH only in "Developer PowerShell for VS". What to install, how to find
+`msbuild` from any shell, and restoring packages are in [dotnet-work.md](dotnet-work.md), "What
+the machine needs". With a Windows PDB the weaver says `its .pdb is a Windows PDB, which cannot be
+read`.
 
 ### The config, with IIS Express
 
@@ -296,7 +319,9 @@ one build: `msbuild YourApp.sln /p:DebugType=portable /p:Configuration=Debug`.
   `Scripts\` is one) are found only if a folder above them holds an `index.html`. If your page
   scripts do not appear, say where they live.
 
-Then, as in Part 2: build, `cd veyr`, `veyr explore http://localhost:5080/`.
+Then, as in Part 2: build, `cd veyr`, and `veyr explore http://localhost:5080/` (a person) or
+`veyr record` with a script as `steps` (an agent). A large site can take more than a minute to
+answer its first request under IIS Express: add `"readyTimeout": 300` beside `ready`.
 
 ### What to look at, in this order
 
@@ -307,14 +332,22 @@ Then, as in Part 2: build, `cd veyr`, `veyr explore http://localhost:5080/`.
 3. **Is there a C# process in the page at all?** "How this was made", top right, lists the
    processes that reported. If only the browser is listed, set `VEYR_DEBUG=1` and keep what the
    site writes to the terminal.
-4. **Are the C# calls in the right steps, and nested sensibly?** This is the open design question
-   for the Framework: whether the caller is still known after the pipeline hops threads. Look at a
-   step with a controller action that calls a service that calls a repository, sync and `async`.
+4. **Are the C# calls in the right steps, and nested sensibly?** Look at a step with a controller
+   action that calls a service that calls a repository, sync and `async`. This shows that the
+   caller is still known across an `await` inside one chain of calls. It does **not** settle the
+   open design question for the Framework, which is whether what is set when a request begins is
+   still there when the action runs: nothing sets anything at that point until the request module
+   exists. That experiment is the first thing to build ([dotnet-work.md](dotnet-work.md), F2).
 5. **How slow is it?** Per-call cost is expected to be worse than on modern .NET.
 
-## Part 4: what to bring back
+## Part 4: what to find out, and where it goes
 
 Enough to build the missing parts without seeing the application. None of it needs source code.
+
+Where it goes: Veyr's repository is public, and most of what follows describes one particular
+application. `CLAUDE.md`, "Beside a private application", is the rule: what Veyr has to support may
+be written there in general terms ("EF6 on SQL Server", "strong-named assemblies"); anything that
+says which application, and any output of a run, stays on the machine, outside Veyr's repository.
 
 **About the application**
 
@@ -337,7 +370,8 @@ Enough to build the missing parts without seeing the application. None of it nee
 - The same again with `VEYR_DEBUG=1`.
 - `veyr\.veyr\recording\meta.json`. It holds the repository's path, process names, scenario and
   step titles, the error of a step that failed, and a `problems` list. No source code and no
-  database rows, but read it first: a step title from `veyr explore` repeats what was typed into a
+  database rows, but it names the application, so it never goes into Veyr's repository, and read
+  it before sending it anywhere: a step title from `veyr explore` repeats what was typed into a
   field (`fill "Name" with "…"`), except for password-like fields.
 - The output of `veyr validate veyr\.veyr\recording`.
 
@@ -354,7 +388,7 @@ source code and the database: they contain both.
 
 | Finding | Unblocks |
 |---|---|
-| Part 1 passes on Windows | Everything else on Windows |
+| Part 1 passes on your Windows machine (it does in CI) | Everything else there |
 | Part 2 on a real application | Deciding what the .NET recorder needs first: SQL without EF Core, a per-step call cap, lambda names |
 | Part 3, items 1 to 4 | The Framework request module and the "request as parent" design in [dotnet-spike.md](dotnet-spike.md) |
 | The test frameworks and how tests host the app | C# tests as the source of steps: one scenario per test, one step per request or per Gherkin step |

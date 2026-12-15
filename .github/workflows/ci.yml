@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   # By hand, for a branch with no pull request yet: gh workflow run ci.yml --ref <branch>
+  # (GitHub offers this only once the file is on the default branch).
   workflow_dispatch:
 
 permissions:
@@ -60,14 +61,6 @@ jobs:
           dotnet-version: 10.0.x
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install chromium
-      - name: What this runner has for .NET Framework (information only)
-        continue-on-error: true
-        run: |
-          "IIS Express: $(Test-Path "$env:ProgramFiles\IIS Express\iisexpress.exe")"
-          "IIS Express (x86): $(Test-Path "${env:ProgramFiles(x86)}\IIS Express\iisexpress.exe")"
-          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe
-          Get-ChildItem "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework" -Name
-          Get-Command nuget -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
       - name: Format, lint, build, types, unit tests, fixture recordings
         run: pnpm check
       # A bash script: on Windows it runs in Git Bash, which Git for Windows installs.

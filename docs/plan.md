@@ -13,14 +13,14 @@ says where the build stands, and the rest is kept as the reasoning.
 
 | Phase | State |
 |---|---|
-| 0 Bootstrap | Done. Workspace, licence, lint, tests and fixtures; the repository is `github.com/Andorbal/Veyr`; CI runs `pnpm check` and the .NET checks on Linux (Node 22 and 24) and Veyr's own checks on Windows; `CLAUDE.md` and a session-start hook set up an agent's session |
+| 0 Bootstrap | Done. Workspace, licence, lint, tests and fixtures; the repository is `github.com/Andorbal/Veyr`; CI runs `pnpm check` and the .NET checks on Linux (Node 22 and 24) and on Windows; `CLAUDE.md` and a session-start hook set up an agent's session |
 | 1 Format, collector, viewer | Done. `docs/format.md`, `schema/events.schema.json`, the viewer reads only the format |
 | 2 .NET spike | Done: **go**. `docs/dotnet-spike.md`. The woven ASP.NET Core fixture records through the real `veyr record` |
 | 3 Node, browser, Playwright | Done for Playwright tests and playwright-bdd, in ES module and CommonJS projects (Playwright 1.60 and 1.66). A private application's playwright-bdd suite records with a config kept outside its repo and no change to it. "Three unlike pull requests and one other repo" has not been done |
 | 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold. `veyr report` prints a recording as text, and `docs/using-veyr.md` is the procedure for setting a project up; three small-model agents followed it cold on copies of the fixtures |
 | 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
 | 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). No `Veyr.Sdk`, no xUnit / Reqnroll step sources, no SQL Server row observer, and no real application yet |
-| 7 .NET Framework | Not started, and untested. Veyr itself now runs on Windows: the CI job there passes the unit tests, the Node fixture recordings and both .NET fixture recordings (modern .NET), after three faults it found were fixed. `docs/dotnet-setup.md` is the guide for the first session on .NET Framework: what to set up, what to expect, what to bring back |
+| 7 .NET Framework | Not started, and untested. Veyr itself now runs on Windows: the CI job there passes the whole gate (`pnpm check`, and `run.sh` under Git Bash) on modern .NET, after the faults it found were fixed. The weaver names a Windows PDB for what it is. `docs/dotnet-work.md` is where this work starts: the order, the pieces to build with their place in the code, and the check for each. `docs/dotnet-setup.md` says what to expect on a first run |
 | 8 For other people | Not started. Nothing is published |
 
 What changed from the plan while building:
@@ -76,16 +76,17 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
 **Needs Windows.** A cloud session cannot do these directly; the `windows` job in CI can run
 whatever is scripted:
 
-8. **.NET Framework 4.x**: a `net48` fixture in the Windows CI job (the runner has the Framework
-   and MSBuild; a self-hosted OWIN fixture needs nothing more, and whether IIS Express is there
-   has not been looked at), then the weave on it, then the request module (`IHttpModule`), then SQL
-   (an EF6 interceptor first). `docs/dotnet-spike.md`, ".NET Framework 4.x", has the design and
-   says which part must be proven first.
+8. **.NET Framework 4.x**: a `System.Web` fixture under IIS Express in the Windows CI job, then
+   calls on it, then the request module and the experiment that the design waits on, then SQL.
+   **`docs/dotnet-work.md`, "The Framework pieces"**, has each piece: what to build, where in the
+   code, and the check that says it is done. `docs/dotnet-spike.md`, ".NET Framework 4.x", has the
+   reasoning.
 
 **Needs Andrew, or an application only he has:**
 
 9. Facts about his C# application (`docs/dotnet-setup.md`, Part 4): they decide the order of 1, 2
-   and 8.
+   and 8. The default order, until he says otherwise, is in `docs/dotnet-work.md`, "The order of
+   work": the modern part first, wrong before missing before slow, then the Framework.
 10. A first recording of a real ASP.NET Core application and of a real .NET Framework one.
 11. Three unlike pull requests reviewed with Veyr, and what was missing from each page.
 
