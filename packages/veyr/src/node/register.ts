@@ -1,6 +1,6 @@
 /**
  * The Node recorder's entry point, loaded into a process with
- * `NODE_OPTIONS=--import veyr/node`. That option is inherited by every child
+ * `NODE_OPTIONS=--require …/register.js`. That option is inherited by every child
  * process, so this file must cost almost nothing in a process that turns out
  * not to run recorded code (a package manager, a test runner, a bundler). It
  * only installs a load hook; everything else waits for the first recorded file.
@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isInternalThread } from 'node:worker_threads';
 import { DEFAULT_SOURCES, sourceMatcher, type SourceFilter } from '../glob.js';
 
 type Runtime = typeof import('./runtime.js');
@@ -16,7 +17,10 @@ type Runtime = typeof import('./runtime.js');
 const root = process.env.VEYR_ROOT;
 const collector = process.env.VEYR_COLLECTOR;
 
-if (root && collector && typeof registerHooks === 'function') {
+// --require also preloads into the thread Node keeps for another tool's asynchronous loader
+// hooks (Playwright's, for one). Hooks registered there have nothing beneath them to pass an
+// import on to, and no application code runs there.
+if (root && collector && typeof registerHooks === 'function' && !isInternalThread) {
   let filter: SourceFilter = DEFAULT_SOURCES;
   try {
     if (process.env.VEYR_SOURCES) filter = JSON.parse(process.env.VEYR_SOURCES) as SourceFilter;
@@ -145,7 +149,9 @@ if (root && collector && typeof registerHooks === 'function') {
       }
       if (!url.startsWith('file://') || result.source == null) return result;
       const format = result.format ?? '';
-      if (!/^(module|commonjs)(-typescript)?$/.test(format)) return result;
+      // "typescript" alone is a .ts file in a package that names no module type: Node, or a
+      // test runner's compiler, has yet to decide between the two from the file's syntax.
+      if (!/^((module|commonjs)(-typescript)?|typescript)$/.test(format)) return result;
       let file: string;
       try {
         file = fileURLToPath(url.split('?')[0] as string);
@@ -164,6 +170,8 @@ if (root && collector && typeof registerHooks === 'function') {
             ? result.source
             : new TextDecoder().decode(result.source as ArrayBuffer | Uint8Array);
         const instrumented = runtime.instrumentModule(url, rel, source, format);
+        // The types are gone now. An undecided file stays undecided: what comes back is
+        // JavaScript, which is also valid TypeScript, and the decision is not ours to make.
         return { ...result, format: format.replace('-typescript', ''), source: instrumented };
       } catch (error) {
         if (failed++ < 5) {

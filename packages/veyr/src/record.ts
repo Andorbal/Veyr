@@ -101,14 +101,18 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   const dotnet = config.dotnet ? findTools(config.dotnet.tools, configDir) : null;
 
   const collector = await startCollector({ dir: recording, root, observers });
-  const register = pathToFileURL(path.join(here, 'node', 'register.js')).href;
+  // Preloaded with --require, not --import: --import makes Node run even a CommonJS entry point
+  // through its ES module loader, where a test runner's own require hooks (the ones that compile
+  // TypeScript on the fly in a CommonJS project) are never reached. Forward slashes and quotes,
+  // so that a Windows path, or one with a space in it, survives NODE_OPTIONS.
+  const register = `"${path.join(here, 'node', 'register.js').split(path.sep).join('/')}"`;
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     VEYR_COLLECTOR: collector.address,
     VEYR_ROOT: root,
     VEYR_SOURCES: JSON.stringify(sources),
     VEYR_PLAYWRIGHT: pathToFileURL(path.join(here, 'playwright', 'shim.js')).href,
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${register}`].filter(Boolean).join(' '),
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${register}`].filter(Boolean).join(' '),
     ...(dotnet ? hookEnv(dotnet, process.env.DOTNET_STARTUP_HOOKS) : {}),
   };
 

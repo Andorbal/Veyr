@@ -42,6 +42,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sdk
 
+  fixtures/cjs:
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.60.0
+        version: 1.60.0
+
   fixtures/shop:
     dependencies:
       '@veyr/sdk':

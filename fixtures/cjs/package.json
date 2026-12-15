@@ -1,0 +1,8 @@
+{
+  "name": "veyr-fixture-cjs",
+  "private": true,
+  "description": "A CommonJS project (no \"type\" here) whose Playwright tests are TypeScript: the test runner compiles them on require.",
+  "devDependencies": {
+    "@playwright/test": "1.60.0"
+  }
+}

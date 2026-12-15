@@ -13,13 +13,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cli = path.join(here, '..', 'packages', 'veyr', 'dist', 'cli.js');
 const shop = path.join(here, 'shop');
 
-function record(args, out) {
-  execFileSync(process.execPath, [cli, 'record', '--out', out, ...args], { cwd: shop, stdio: 'pipe' });
-  return read(out);
+function record(args, out, cwd = shop) {
+  execFileSync(process.execPath, [cli, 'record', '--out', out, ...args], { cwd, stdio: 'pipe' });
+  return read(out, cwd);
 }
-function read(out) {
+function read(out, cwd = shop) {
   const sandbox = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(shop, out, 'site', 'data.js'), 'utf8'), sandbox);
+  vm.runInNewContext(fs.readFileSync(path.join(cwd, out, 'site', 'data.js'), 'utf8'), sandbox);
   // Through JSON, so the values belong to this realm and compare with deepEqual.
   const data = JSON.parse(JSON.stringify(sandbox.window.VEYR_DATA));
   const meta = data.find((r) => r.kind === 'meta');
@@ -138,6 +138,25 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
   }
   assert.ok(buy.frames.length >= 1, 'the click has a screen');
   assert.ok(!names(open, files).includes('orders.ts:placeOrder'), 'opening the page places no order');
+}
+
+// 4. A CommonJS project whose tests are TypeScript. Playwright compiles those as they are
+//    required, and a recorder that gets in the way of that breaks every test before it starts.
+{
+  const cjs = path.join(here, 'cjs');
+  const { meta, files, scenarios } = record(['--', 'npx', 'playwright', 'test'], '.veyr-check', cjs);
+  assert.deepEqual(meta.problems, []);
+  assert.deepEqual(
+    scenarios.map((sc) => [sc.title, sc.status, sc.steps.map((step) => step.text)]),
+    [['a basket adds up its lines', 'passed', ['two teas and a mug']]]
+  );
+  const ran = names(scenarios[0].steps[0], files);
+  for (const fn of ['basket.ts:basketTotal', 'basket.ts:lineTotal']) {
+    assert.ok(ran.includes(fn), `${fn} should have run in the CommonJS project's test`);
+  }
+  assert.equal(scenarios[0].steps[0].source.file, 'fixtures/cjs/tests/basket.spec.ts');
+  assert.equal(scenarios[0].steps[0].source.line, 5);
+  fs.rmSync(path.join(cjs, '.veyr-check'), { recursive: true, force: true });
 }
 
 fs.rmSync(path.join(shop, '.veyr-check'), { recursive: true, force: true });

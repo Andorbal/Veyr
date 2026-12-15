@@ -38,7 +38,7 @@ const mapper = new CoverageMapper();
 let seq = 0;
 
 export function instrumentModule(url: string, rel: string, source: string, format: string): string {
-  const { code, map } = instrument(source, { relOf: () => rel, typescript: format.endsWith('-typescript') });
+  const { code, map } = instrument(source, { relOf: () => rel, typescript: format.endsWith('typescript') });
   const text = withInlineMap(code, map);
   mapper.add(
     url,
