@@ -41,7 +41,7 @@ jobs:
       - name: .NET recorder checks
         run: recorders/dotnet/e2e/run.sh
 
-  # Veyr's own checks on Windows: the four commands of docs/dotnet-setup.md, Part 1.
+  # The same gate on Windows, so that a session there can trust it before a commit.
   windows:
     name: windows
     runs-on: windows-latest
@@ -58,17 +58,9 @@ jobs:
           dotnet-version: 10.0.x
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install chromium
-      - run: pnpm build
-      - name: Unit tests
-        run: pnpm test
-      - name: Record the Node fixtures
-        run: node fixtures\check.mjs
-      - name: Build the .NET recorder and its fixture
-        run: |
-          dotnet build -c Release recorders\dotnet\src\Veyr.Weaver
-          dotnet build -c Release recorders\dotnet\src\Veyr.StartupHook
-          dotnet build recorders\dotnet\fixtures\Shop.Api
-      - name: Record the .NET fixture
-        run: node recorders\dotnet\e2e\record.mjs
-      - name: A browser driving the .NET fixture
-        run: node recorders\dotnet\e2e\browser.mjs
+      - name: Format, lint, build, types, unit tests, fixture recordings
+        run: pnpm check
+      # A bash script: on Windows it runs in Git Bash, which Git for Windows installs.
+      - name: .NET recorder checks
+        shell: bash
+        run: recorders/dotnet/e2e/run.sh
