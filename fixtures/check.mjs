@@ -163,7 +163,7 @@ const callsOf = (step) => step.trace.n.filter((n) => n[0] === 0).map((n) => step
 //    required, and a recorder that gets in the way of that breaks every test before it starts.
 {
   const cjs = path.join(here, 'cjs');
-  const { meta, files, scenarios } = record(['--', 'npx', 'playwright', 'test'], '.veyr-check', cjs);
+  const { meta, files, scenarios } = record(['--', 'pnpm', 'exec', 'playwright', 'test'], '.veyr-check', cjs);
   assert.deepEqual(meta.problems, []);
   assert.deepEqual(
     scenarios.map((sc) => [sc.title, sc.status, sc.steps.map((step) => step.text)]),

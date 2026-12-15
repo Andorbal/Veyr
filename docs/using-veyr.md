@@ -501,6 +501,7 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 |---|---|---|
 | `NO SCENARIO WAS RECORDED` | The scenario command failed before its first scenario, or is not a step source | Read the output of `veyr record` above the summary for an error. Run the `steps.run` command by hand. Path B: is `await veyr.ready` there? Is `@veyr/sdk` installed? |
 | `… did not answer at … within 60 seconds` | The application did not start, or `ready` is the wrong URL | Run the `run` command by hand from the `cwd` folder and read its error. Check the port |
+| Windows: `Cannot find module '…\@playwright\test\cli.js'` | `npx` cannot start a Playwright that pnpm installed | Use the project's package manager: `pnpm exec playwright test …` in place of `npx playwright test …` |
 | `dotnet.weave: "…" names no assembly` | The glob matches nothing | List the folder. Check `Debug`, the framework folder name, and that you built |
 | `X.dll is not recorded: Could not find file '…X.pdb'` | No portable `.pdb` beside the assembly | Build Debug. If the project sets `DebugType` to `embedded`, `full` or `none`, build once with `-p:DebugType=portable` |
 | `The .NET recorder is not built` | Step 1's two `dotnet build` commands were not run | Run them |

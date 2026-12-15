@@ -1,1 +1,1 @@
-{ "steps": { "run": "npx playwright test" } }
+{ "steps": { "run": "pnpm exec playwright test" } }
