@@ -67,7 +67,11 @@ export class SourceLocator {
 
   /** The file on disk behind a path the server was asked for. */
   private fromServedPath(origin: string, pathname: string): string | null {
-    if (pathname.startsWith('/@fs/')) return pathname.slice(4);
+    if (pathname.startsWith('/@fs/')) {
+      // Vite's name for a file by its absolute path: "/@fs/home/me/x.ts", "/@fs/C:/me/x.ts".
+      const absolute = pathname.slice(4);
+      return /^\/[A-Za-z]:\//.test(absolute) ? path.normalize(absolute.slice(1)) : absolute;
+    }
     const known = this.byOrigin.get(origin);
     if (known) {
       const file = path.join(known, pathname);
