@@ -328,8 +328,8 @@ for the length of the recording, as it does the application's assemblies, and pu
 |---|---|
 | NUnit 3.14, 4.6 and 5.0, on .NET 10, through `dotnet test` | Checked on a fixture, on Linux |
 | NUnit 3.14, 4.6 and 5.0, on .NET Framework 4.8, through `nunit3-console` under Mono | Checked on a fixture, on Linux |
-| The same on Windows: .NET 10, and .NET Framework 4.8 through `dotnet test` and through `nunit3-console` with its own agent process | Checked by the Windows CI job, on the fixture (the check is written; its first run is pending) |
-| A solution's test projects at once: one on .NET 8 and NUnit 3, one on .NET 10 and on .NET Framework 4.8, three test processes at the same time, one config | Checked on a fixture, on Linux (`net48` under Mono). On Windows through `dotnet test` on the solution: written, first run pending |
+| The same on Windows: .NET 10, and .NET Framework 4.8 through `dotnet test` and through `nunit3-console` with its own agent process | Checked by the Windows CI job, on the fixture: real .NET Framework 4.8 |
+| A solution's test projects at once: one on .NET 8 and NUnit 3, one on .NET 10 and on .NET Framework 4.8, three test processes at the same time, one config | Checked on a fixture: on Linux (`net48` under Mono), and on Windows by the CI job, through `dotnet test` on the solution |
 | Old-style test projects run by `dotnet test` naming several `.dll` files, or by `vstest.console.exe` | Never run |
 | Visual Studio's `vstest.console.exe`, ReSharper, Rider | Never run. They call NUnit the same way, so expected to work |
 | A real application's tests | **Never run.** Tell the person, and report exactly what happened |
