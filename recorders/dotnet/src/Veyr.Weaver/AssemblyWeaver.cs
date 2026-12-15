@@ -33,9 +33,35 @@ internal static class AssemblyWeaver
 
     private sealed record Recorded(MethodDefinition Method, string Name, SourceFile File, int Line, int End);
 
+    /// <summary>
+    /// The format old-style .NET Framework projects write by default. It starts with a fixed line of
+    /// text; a portable PDB starts with "BSJB".
+    /// </summary>
+    private static bool IsWindowsPdb(string pdbPath)
+    {
+        byte[] signature = "Microsoft C/C++ MSF 7.00"u8.ToArray();
+        try
+        {
+            using FileStream stream = File.OpenRead(pdbPath);
+            byte[] start = new byte[signature.Length];
+            return stream.Read(start, 0, start.Length) == start.Length && start.AsSpan().SequenceEqual(signature);
+        }
+        catch (IOException)
+        {
+            return false; // no pdb at all: the reader says so in its own words
+        }
+    }
+
     public static int Weave(string assemblyPath, string? outDir, string recorderPath)
     {
         if (!File.Exists(recorderPath)) throw new FileNotFoundException($"Veyr.Recorder.dll not found at {recorderPath}");
+
+        if (IsWindowsPdb(Path.ChangeExtension(assemblyPath, ".pdb")))
+        {
+            throw new InvalidOperationException(
+                "its .pdb is a Windows PDB, which cannot be read. Build it with a portable one: " +
+                "msbuild /p:DebugType=portable, or <DebugType>portable</DebugType> in the project");
+        }
 
         var resolver = new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(Path.GetDirectoryName(assemblyPath)!);

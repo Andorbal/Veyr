@@ -49,11 +49,17 @@ export function repoRoot(cwd: string): string {
   }
 }
 
+/** How long a process has to answer at its "ready" URL, unless its config says otherwise. */
+const READY_SECONDS = 60;
+const READY_ATTEMPT_MS = 10_000;
+
+/** True once the URL answers at all: any status counts, since only "is it up" is asked. */
 async function waitFor(url: string, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      await fetch(url, { signal: AbortSignal.timeout(2000) });
+      // Long enough for the first page of a cold site, short enough to ask again if one attempt hangs.
+      await fetch(url, { signal: AbortSignal.timeout(READY_ATTEMPT_MS) });
       return true;
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 150));
@@ -140,8 +146,12 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
         VEYR_PROCESS: name,
       });
       started.push(child);
-      if (spec.ready && !(await waitFor(spec.ready, 60_000))) {
-        throw new Error(`${name} did not answer at ${spec.ready} within 60 seconds`);
+      const seconds = spec.readyTimeout ?? READY_SECONDS;
+      if (spec.ready && !(await waitFor(spec.ready, seconds * 1000))) {
+        throw new Error(
+          `${name} did not answer at ${spec.ready} within ${seconds} seconds. ` +
+            `A slow start can be given longer: "readyTimeout" (seconds) beside "ready" in the config`
+        );
       }
     }
     for (const [name, spec] of Object.entries(config.providers ?? {})) {

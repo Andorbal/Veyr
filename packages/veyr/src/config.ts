@@ -11,6 +11,8 @@ export interface ProcessConfig {
   cwd?: string;
   /** A URL that answers once the process is up. */
   ready?: string;
+  /** How many seconds to wait for it. Default 60. */
+  readyTimeout?: number;
   env?: Record<string, string>;
 }
 

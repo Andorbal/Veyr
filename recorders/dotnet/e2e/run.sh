@@ -52,6 +52,11 @@ cp -R out/unwoven out/no-pdb
 rm out/no-pdb/Shop.Api.pdb
 if weave out/no-pdb/Shop.Api.dll 2> out/no-pdb.txt; then echo "FAIL  an assembly without a pdb was woven"; exit 1; fi
 cmp out/no-pdb/Shop.Api.dll out/unwoven/Shop.Api.dll && echo "PASS  an assembly without a pdb is refused with exit 1 and left untouched: $(cat out/no-pdb.txt)"
+cp -R out/unwoven out/windows-pdb
+printf 'Microsoft C/C++ MSF 7.00\r\n\032DS\0\0\0' > out/windows-pdb/Shop.Api.pdb
+if weave out/windows-pdb/Shop.Api.dll 2> out/windows-pdb.txt; then echo "FAIL  an assembly with a Windows PDB was woven"; exit 1; fi
+grep -q 'DebugType=portable' out/windows-pdb.txt && cmp out/windows-pdb/Shop.Api.dll out/unwoven/Shop.Api.dll \
+  && echo "PASS  an assembly with a Windows PDB is refused, and told how to build a portable one: $(cat out/windows-pdb.txt)"
 cp -R out/unwoven out/out-mode-source
 weave out/out-mode-source/Shop.Api.dll --out out/out-mode > /dev/null
 cmp out/out-mode-source/Shop.Api.dll out/unwoven/Shop.Api.dll && test -f out/out-mode/Shop.Api.dll && test -f out/out-mode/Shop.Api.pdb \

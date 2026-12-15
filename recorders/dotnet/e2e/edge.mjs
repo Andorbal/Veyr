@@ -6,10 +6,12 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { startCollector } from './fake-collector.mjs';
 import { dotnetRoot, outDir, repoRoot } from './harness.mjs';
 
-const { validateEvent, linesOf } = await import(path.join(repoRoot, 'packages/sdk/dist/index.js'));
+// A URL, not a path: on Windows "D:\\…" is no module specifier.
+const { validateEvent, linesOf } = await import(pathToFileURL(path.join(repoRoot, 'packages/sdk/dist/index.js')).href);
 
 let failed = 0;
 function check(label, ok, detail = '') {

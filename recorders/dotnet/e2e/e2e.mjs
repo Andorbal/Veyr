@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { startCollector } from './fake-collector.mjs';
 import { fixtureSource, outDir, repoRoot, requireBuilt, startApp, unwovenDir, wovenDir } from './harness.mjs';
 
@@ -14,7 +15,7 @@ if (!fs.existsSync(sdkPath)) {
   console.error(`${sdkPath} is missing: build the SDK first (pnpm --filter ./packages/sdk build)`);
   process.exit(1);
 }
-const { validateEvent, linesOf } = await import(sdkPath);
+const { validateEvent, linesOf } = await import(pathToFileURL(sdkPath).href);
 requireBuilt();
 
 // ------------------------------------------------------------------------------- checks

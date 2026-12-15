@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "pnpm -r --filter \"./packages/*\" build",
+    "build:dotnet": "dotnet build -c Release recorders/dotnet/src/Veyr.Weaver && dotnet build -c Release recorders/dotnet/src/Veyr.StartupHook",
     "test": "vitest run",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
