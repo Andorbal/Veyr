@@ -15,7 +15,9 @@ concurrency:
 jobs:
   linux:
     name: linux, node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    # Named, not "latest": Playwright supports a fixed list of systems, and the pinned
+    # version here must be on it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -33,7 +35,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium
       - name: Format, lint, types, build, unit tests, fixture recordings
         run: pnpm check
       - name: .NET recorder checks
@@ -55,7 +57,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install chromium
+      - run: pnpm exec playwright install chromium
       - run: pnpm build
       - name: Unit tests
         run: pnpm test
