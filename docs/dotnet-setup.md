@@ -19,6 +19,10 @@ finding, not a mistake on your side.
 
 Do the parts in order. Each one removes a doubt the next one depends on.
 
+For the plain procedure of setting a project up (which path, which files, what to check), see
+[using-veyr.md](using-veyr.md). This guide is about the places where that procedure has never run.
+After any recording, `veyr report` prints what was recorded as text: paste that, not the page.
+
 ## Part 1: Veyr itself on this machine
 
 ### Install

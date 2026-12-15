@@ -9,15 +9,15 @@ This plan turns a prototype, built inside a private application's repository, in
 self-contained, open-source tool. It was written before the first line of code; the section below
 says where the build stands, and the rest is kept as the reasoning.
 
-## Where it stands (2026-12-14, end of the first build session)
+## Where it stands (2026-12-15)
 
 | Phase | State |
 |---|---|
-| 0 Bootstrap | Workspace, licence, lint, tests and fixtures are in place on branch `bootstrap-core`. No GitHub repository and no CI yet: both are Andrew's to create |
+| 0 Bootstrap | Done. Workspace, licence, lint, tests and fixtures; the repository is `github.com/Andorbal/Veyr`; CI runs `pnpm check` and the .NET checks on Linux (Node 22 and 24) and Veyr's own checks on Windows; `CLAUDE.md` and a session-start hook set up an agent's session |
 | 1 Format, collector, viewer | Done. `docs/format.md`, `schema/events.schema.json`, the viewer reads only the format |
 | 2 .NET spike | Done: **go**. `docs/dotnet-spike.md`. The woven ASP.NET Core fixture records through the real `veyr record` |
-| 3 Node, browser, Playwright | Done for Playwright tests and playwright-bdd. A private application's playwright-bdd suite records with a config kept outside its repo and no change to it. "Three unlike pull requests and one other repo" has not been done |
-| 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold |
+| 3 Node, browser, Playwright | Done for Playwright tests and playwright-bdd, in ES module and CommonJS projects (Playwright 1.60 and 1.66). A private application's playwright-bdd suite records with a config kept outside its repo and no change to it. "Three unlike pull requests and one other repo" has not been done |
+| 4 SDK and provider tools | Done: `@veyr/sdk`, `veyr validate`, `veyr provider check`, two example providers, `docs/providers.md`. Nobody has yet written a provider from the docs cold. `veyr report` prints a recording as text, and `docs/using-veyr.md` is the procedure for setting a project up; three small-model agents followed it cold on copies of the fixtures |
 | 5 `veyr explore` | Works, checked by a script standing in for a person. Not yet saved as a replayable script, and not yet used by a person |
 | 6 .NET, modern | Started: `veyr record` weaves the assemblies a `dotnet` section names, sets the startup hook and restores afterwards (checked on the fixture, Ctrl-C included). No `Veyr.Sdk`, no xUnit / Reqnroll step sources, no SQL Server row observer, and no real application yet |
 | 7 .NET Framework | Not started, and untested: it needs a Windows machine. `docs/dotnet-setup.md` is the guide for the first session there: what to set up, what to expect, what to bring back |
@@ -47,6 +47,47 @@ What changed from the plan while building:
 Open, from the .NET spike (details in `docs/dotnet-spike.md`): a function table to shrink `call`
 events; saying in the protocol who waits for requests in flight at a step boundary; a way for a
 provider to report dropped events; a per-step cap on calls.
+
+## What to do next
+
+Grouped by what each piece needs. Within a group, the order is the order to do them in.
+
+**Can be done on Linux or macOS, with what is in this repository:**
+
+1. **C# tests as a step source.** One scenario per test, one step per request (or per Gherkin step
+   with Reqnroll). The shape: a small `Veyr.Sdk` (netstandard2.0, the C# twin of `@veyr/sdk`) and
+   an adapter per framework, starting with xUnit and `WebApplicationFactory`, where the
+   application runs inside the test process and so needs no `processes` entry. Add a test project
+   to `recorders/dotnet/fixtures` and check it in `recorders/dotnet/e2e`.
+2. **SQL without EF Core.** The startup hook subscribes to `SqlClientDiagnosticListener` and has
+   never seen it fire. Needs a SQL Server to talk to (a container), a fixture that uses
+   `Microsoft.Data.SqlClient` directly and through Dapper, and a check.
+3. **The format changes the spike recommends** (`docs/dotnet-spike.md`, "Format changes I
+   recommend"): a function table, a `dropped` event, who waits at a step boundary. Both recorders,
+   `format.ts`, `docs/format.md` and `pnpm schema` change together.
+4. **A per-step cap on calls**, or collapsing repeats ("`Fibonacci.Of` × 57,312 under this
+   parent"), in both recorders.
+5. **vitest and jest as step sources**: a reporter or setup file that opens a scenario per test.
+6. **`veyr explore` saved as a script** that can be replayed (phase 5's unfinished half).
+7. **Packaging**: `veyr` and `@veyr/sdk` on npm, the recorder on NuGet, so that step 1 of
+   `docs/using-veyr.md` becomes `npx veyr`. The names are free but not claimed: publishing is
+   Andrew's to do.
+
+**Needs Windows.** A cloud session cannot do these directly; the `windows` job in CI can run
+whatever is scripted:
+
+8. **Make the Windows CI job pass**, if it does not: it is the first time Veyr runs there.
+9. **.NET Framework 4.x**: a `net48` fixture in CI (the Windows runner has the Framework, MSBuild
+   and IIS Express), then the weave on it, then the request module (`IHttpModule`), then SQL
+   (an EF6 interceptor first). `docs/dotnet-spike.md`, ".NET Framework 4.x", has the design and
+   says which part must be proven first.
+
+**Needs Andrew, or an application only he has:**
+
+10. Facts about his C# application (`docs/dotnet-setup.md`, Part 4): they decide the order of 1, 2
+    and 9.
+11. A first recording of a real ASP.NET Core application and of a real .NET Framework one.
+12. Three unlike pull requests reviewed with Veyr, and what was missing from each page.
 
 ## Decisions (Andrew, 2026-12-14)
 

@@ -42,10 +42,16 @@ node /path/to/veyr/packages/veyr/dist/cli.js record --base main -- npx playwrigh
 No test file and no Playwright config needs to change. Keep the run small: one feature, a handful of
 scenarios, one worker.
 
+[docs/using-veyr.md](docs/using-veyr.md) is the step-by-step procedure for setting up any project:
+which path to take for Playwright tests, for an API with no tests, for pages with no tests, and
+for a .NET server, with what to check after each run. It is written so that an agent can follow
+it as well as a person.
+
 ## What you need
 
 - Node 22.15 or later for the process that runs your tests and your app.
 - For browser recording: Playwright 1.48 or later, Chromium, and **one worker** (`--workers 1`).
+  TypeScript or JavaScript tests, in an ES module or a CommonJS project.
 - Source maps, if your code is compiled or bundled. Dev servers (Vite, `tsx`, Node's own TypeScript
   support) provide them already.
 
@@ -113,12 +119,17 @@ veyr init                                                       write a first ve
 veyr record [--base <ref>] [--config <file>] [--out <dir>] [-- <command>]
 veyr explore <url> [--title <text>] [--base <ref>]              record a session you click through
 veyr build  [--base <ref>] [--config <file>] [--out <dir>]     rebuild the page from the last recording
+veyr report [--step <id>] [--json] [--out <dir>]                the last recording as text
 veyr show   [--out <dir>]                                       print where the page is
 veyr validate <file.jsonl | recording dir>                      check events against the format
 veyr provider check [--steps <n>] [--during <command>] -- <command>
 ```
 
 Veyr never opens the finished page for you. It prints the path.
+
+`veyr report` is the recording for a reader with no browser: which processes reported, what each
+step ran, and with `--base` the changed lines no step ran. `--step 1.2` prints one step in full:
+its requests with bodies, the call tree, and the lines that ran.
 
 ### No tests? Click through it
 
@@ -224,12 +235,17 @@ pnpm check        # format, lint, types, build, unit tests, and an end-to-end re
 | `packages/sdk`             | `@veyr/sdk`: the event types, the validator, the provider client                          |
 | `packages/veyr`            | the collector, the Node and Playwright recorders, the builder, the page, the command line |
 | `fixtures/shop`            | a small app recorded by `pnpm test:fixtures`                                              |
+| `fixtures/cjs`             | a CommonJS project with TypeScript tests, recorded by the same check                      |
 | `examples/custom-provider` | two custom providers, in JavaScript and Python                                            |
 | `recorders/dotnet`         | the .NET recorder spike: weaver, runtime, startup hook, and its own checks                |
 | `docs/`                    | the plan, the provider guide, the format, the .NET findings and setup guide               |
 
 Everything Veyr loads inside another project's process is compiled to CommonJS, because a test
 runner may reach it through any mix of `import` and `require`.
+
+[CLAUDE.md](CLAUDE.md) has the rules for working here (they apply to people too), and
+[docs/plan.md](docs/plan.md) says where the build stands and what to do next. CI runs the checks on
+Linux and on Windows for every pull request.
 
 ## Licence
 
