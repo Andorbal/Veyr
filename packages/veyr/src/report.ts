@@ -27,7 +27,7 @@ interface StepRecord {
   error: string | null;
   calls: { method: string; path: string; status: number; requestBody: unknown; responseBody: unknown }[];
   db: { table: string; op: string }[];
-  effects: { kind: string; title: string; text: string | null }[];
+  effects: { kind: string; title: string; text: string | null; show: { value: unknown } | null }[];
   trace: Trace | null;
   ranFiles: {
     file: number;
@@ -369,7 +369,10 @@ export function formatStep(site: string, id: string): string {
   }
   if (step.db.length)
     lines.push('', `Rows changed: ${count(step.db, (row) => `${row.table} ${row.op}`).join(', ')}`);
-  for (const effect of step.effects)
-    lines.push('', `Effect ${effect.kind}: ${effect.title}`, `  ${body(effect.text)}`);
+  for (const effect of step.effects) {
+    lines.push('', `Effect ${effect.kind}: ${effect.title}`);
+    const shown = effect.text ?? effect.show?.value ?? null;
+    if (shown !== null) lines.push(`  ${body(shown)}`);
+  }
   return lines.join('\n');
 }

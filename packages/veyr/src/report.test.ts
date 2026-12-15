@@ -52,7 +52,10 @@ function site(base: string | null): string {
             },
           ],
           db: [{ table: 'orders', op: 'insert' }],
-          effects: [{ kind: 'email', title: 'Order confirmed', text: 'Dear customer' }],
+          effects: [
+            { kind: 'email', title: 'Order confirmed', text: 'Dear customer', show: null },
+            { kind: 'store-write', title: 'orders.1', text: null, show: null },
+          ],
           trace: {
             s: ['POST /orders', 'place', 'insert into orders', 'INSERT orders', 'sql', '', '500', 'helper'],
             n: [
@@ -110,7 +113,7 @@ describe('veyr report', () => {
       code: [{ process: 'api', files: 1, functions: ['place ×2'] }],
       sql: ['INSERT orders'],
       rows: ['orders insert'],
-      effects: ['email: Order confirmed'],
+      effects: ['email: Order confirmed', 'store-write: orders.1'],
     });
     expect(report.changed).toBeNull();
     const text = formatReport(report);
@@ -144,6 +147,8 @@ describe('veyr report', () => {
     expect(text).not.toContain('helper');
     expect(text).toContain('[api] src/orders.ts: 3-5, 9');
     expect(text).toContain('sent:     {"quantity":2}');
+    expect(text).toContain('Effect email: Order confirmed\n  Dear customer');
+    expect(text).toMatch(/Effect store-write: orders\.1$/);
     expect(() => formatStep(site(null), '4.1')).toThrow(/No step 4.1/);
   });
 
