@@ -14,6 +14,10 @@
   --ran-soft: #dcf2ea;
   --warn: #a85b06; /* changed, never executed */
   --warn-soft: #fbedd6;
+  --add-bg: #e6f6ea; /* a line the change added or rewrote, as diffs show it */
+  --add-sign: #1a7f37;
+  --del-bg: #fdecea; /* a line the change removed */
+  --del-sign: #c0352b;
   --gone: #ad3528;
   --tok-kw: #8a2fa8;
   --tok-str: #0b6e4f;
@@ -41,6 +45,10 @@
     --ran-soft: #123a30;
     --warn: #f1b560;
     --warn-soft: #3f2f10;
+    --add-bg: #173323;
+    --add-sign: #5fd18a;
+    --del-bg: #3d1d1b;
+    --del-sign: #ff8f84;
     --gone: #f08a7d;
     --tok-kw: #d59bf0;
     --tok-str: #7fd8b8;
@@ -65,6 +73,10 @@
   --ran-soft: #123a30;
   --warn: #f1b560;
   --warn-soft: #3f2f10;
+  --add-bg: #173323;
+  --add-sign: #5fd18a;
+  --del-bg: #3d1d1b;
+  --del-sign: #ff8f84;
   --gone: #f08a7d;
   --tok-kw: #d59bf0;
   --tok-str: #7fd8b8;
@@ -1085,33 +1097,76 @@ dl.fields s {
 }
 .row {
   display: flex;
-  border-left: 3px solid transparent;
+}
+/* Whether the line ran: a bar for this step, a faint bar for another step, ! for changed code no step ran. */
+.row .run {
+  flex: none;
+  width: 4px;
+  margin: 0 7px 0 5px;
+  font-style: normal;
+}
+.row .run.now {
+  background: var(--accent);
+}
+.row .run.ever {
+  background: var(--accent);
+  opacity: 0.3;
+}
+.row .run.never {
+  width: 14px;
+  margin: 0 2px 0 0;
+  border-radius: 2px;
+  background: var(--warn);
+  color: var(--surface);
+  font: 700 11px/1.6 var(--sans);
+  text-align: center;
 }
 .row .no {
   flex: none;
-  width: 4.2em;
-  padding-right: 12px;
+  width: 3.4em;
+  padding-right: 6px;
   text-align: right;
   color: var(--ink-3);
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
+.row .sign {
+  flex: none;
+  width: 1.6em;
+  padding-left: 4px;
+  color: var(--ink-3);
+  user-select: none;
+}
 .row .src {
   white-space: pre;
   padding-right: 24px;
 }
-.row.pr {
-  border-left-color: var(--accent);
+.row.add {
+  background: var(--add-bg);
 }
-.row.ran {
-  background: var(--ran-soft);
+.row.add .sign {
+  color: var(--add-sign);
 }
-.row.seen .no {
-  color: var(--ran);
+.row.del {
+  background: var(--del-bg);
 }
-.row.never {
-  background: var(--warn-soft);
-  border-left-color: var(--warn);
+.row.del .sign {
+  color: var(--del-sign);
+}
+.row.dim .src {
+  opacity: 0.42;
+}
+.fold {
+  display: block;
+  width: 100%;
+  padding: 3px 0 3px 6.4em;
+  text-align: left;
+  background: var(--surface-2);
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+.fold:hover {
+  text-decoration: underline;
 }
 .t-kw {
   color: var(--tok-kw);
@@ -1177,17 +1232,47 @@ dl.fields s {
   border-radius: 2px;
   vertical-align: -1px;
 }
-.legend .k-pr {
-  background: var(--accent);
-  width: 4px;
+.legend .k-add,
+.legend .k-del,
+.legend .k-never {
+  width: 14px;
+  height: 14px;
+  font: 700 11px/14px var(--mono);
+  font-style: normal;
+  text-align: center;
+  vertical-align: -2px;
 }
-.legend .k-ran {
-  background: var(--ran-soft);
-  border: 1px solid var(--ran);
+.legend .k-add {
+  background: var(--add-bg);
+  color: var(--add-sign);
+}
+.legend .k-del {
+  background: var(--del-bg);
+  color: var(--del-sign);
+}
+.legend .k-now,
+.legend .k-ever {
+  width: 4px;
+  height: 12px;
+  background: var(--accent);
+}
+.legend .k-ever {
+  opacity: 0.3;
 }
 .legend .k-never {
-  background: var(--warn-soft);
-  border: 1px solid var(--warn);
+  background: var(--warn);
+  color: var(--surface);
+  font-family: var(--sans);
+}
+.legend .k-dim {
+  color: var(--ink-3);
+}
+.drawer .whole {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
 }
 .jumps {
   display: flex;

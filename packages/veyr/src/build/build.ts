@@ -15,7 +15,7 @@ import {
 } from '@veyr/sdk';
 import { readRecording, type Filed } from '../collector/collector.js';
 import { sourceMatcher, type SourceFilter } from '../glob.js';
-import { changesSince } from './git.js';
+import { changesSince, type Removed } from './git.js';
 import { buildTrace, pathOf, shortIds, type Trace } from './trace.js';
 
 export interface BuildOptions {
@@ -280,6 +280,8 @@ export function buildSite(options: BuildOptions): BuildSummary {
     ranInScenarios: LineRange[];
     ranAtStartup: LineRange[];
     unreached: LineRange[];
+    /** Lines the change removed, where they stood; only on a changed file that lost lines. */
+    removed?: Removed[];
   }
   const fileOut: FileOut[] = [];
   const fileIds = new Map<string, number>();
@@ -309,6 +311,9 @@ export function buildSite(options: BuildOptions): BuildSummary {
       ranInScenarios: rangesOf(ran.get(rel) ?? []),
       ranAtStartup: rangesOf(ranAtStartup.get(rel) ?? []),
       unreached: rangesOf(unreached),
+      ...(status !== 'as-is' && changes.removed.get(rel)?.length
+        ? { removed: changes.removed.get(rel) }
+        : {}),
     });
     return id;
   };

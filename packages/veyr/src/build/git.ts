@@ -10,6 +10,14 @@ export interface ChangeMap {
   status: Map<string, 'new' | 'edited'>;
   /** Repository-relative path → lines this change added or rewrote. */
   lines: Map<string, Set<number>>;
+  /** Repository-relative path → the lines this change removed, where they stood. */
+  removed: Map<string, Removed[]>;
+}
+
+/** Lines a change removed, which stood after line `after` of the new file (0: at its top). */
+export interface Removed {
+  after: number;
+  lines: string[];
 }
 
 const git = (root: string, ...args: string[]): string => {
@@ -36,13 +44,36 @@ const attempt = (root: string, ...args: string[]): string => {
   }
 };
 
-/** Read added line numbers per file out of a unified diff made with --unified=0. */
-export function parseDiff(diff: string): Pick<ChangeMap, 'status' | 'lines'> {
+/**
+ * Read, per file, out of a unified diff made with --unified=0: the line numbers the change added or
+ * rewrote, and the lines it removed, each run placed after the line of the new file it followed (0:
+ * before the first). Lines inside a hunk are counted, so a removed line whose text begins "-- " is
+ * not taken for a file header.
+ */
+export function parseDiff(diff: string): Pick<ChangeMap, 'status' | 'lines' | 'removed'> {
   const status = new Map<string, 'new' | 'edited'>();
   const lines = new Map<string, Set<number>>();
+  const removed = new Map<string, Removed[]>();
   let file: string | null = null;
   let isNew = false;
+  let oldLeft = 0;
+  let newLeft = 0;
+  let run: Removed | null = null;
   for (const row of diff.split('\n')) {
+    if (oldLeft > 0 || newLeft > 0) {
+      if (row.startsWith('-') && oldLeft > 0) {
+        oldLeft--;
+        if (file && run) run.lines.push(row.slice(1));
+        continue;
+      }
+      if (row.startsWith('+') && newLeft > 0) {
+        newLeft--;
+        continue;
+      }
+      if (row.startsWith('\\')) continue; // "\ No newline at end of file"
+      oldLeft = newLeft = 0;
+    }
+    if (row.startsWith('\\')) continue;
     if (row.startsWith('diff --git ')) {
       file = null;
       isNew = false;
@@ -55,16 +86,30 @@ export function parseDiff(diff: string): Pick<ChangeMap, 'status' | 'lines'> {
         status.set(file, isNew ? 'new' : 'edited');
         lines.set(file, new Set());
       }
-    } else if (row.startsWith('@@') && file) {
-      const match = row.match(/\+(\d+)(?:,(\d+))?/);
+    } else if (row.startsWith('@@')) {
+      const match = row.match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
       if (!match) continue;
-      const start = Number(match[1]);
-      const count = match[2] === undefined ? 1 : Number(match[2]);
+      oldLeft = match[1] === undefined ? 1 : Number(match[1]);
+      const start = Number(match[2]);
+      newLeft = match[3] === undefined ? 1 : Number(match[3]);
+      run = null;
+      if (!file) continue;
       const set = lines.get(file);
-      for (let n = start; n < start + count; n++) set?.add(n);
+      for (let n = start; n < start + newLeft; n++) set?.add(n);
+      if (oldLeft > 0) {
+        // With no context, a hunk's removed lines come first: they stood just before its first new line.
+        run = { after: newLeft === 0 ? start : start - 1, lines: [] };
+        removed.set(file, [...(removed.get(file) ?? []), run]);
+      }
     }
   }
-  return { status, lines };
+  // A hunk that counted removed lines the diff did not list leaves an empty run.
+  for (const [rel, runs] of removed) {
+    const kept = runs.filter((r) => r.lines.length);
+    if (kept.length) removed.set(rel, kept);
+    else removed.delete(rel);
+  }
+  return { status, lines, removed };
 }
 
 /**
@@ -112,10 +157,10 @@ export function resolveBase(root: string, base: string): string {
 export function changesSince(root: string, base: string | null): ChangeMap {
   const head = attempt(root, 'rev-parse', '--short', 'HEAD');
   const branch = attempt(root, 'rev-parse', '--abbrev-ref', 'HEAD');
-  if (!base) return { base: null, head, branch, status: new Map(), lines: new Map() };
+  if (!base) return { base: null, head, branch, status: new Map(), lines: new Map(), removed: new Map() };
   base = resolveBase(root, base);
   const from = attempt(root, 'merge-base', base, 'HEAD') || base;
-  const { status, lines } = parseDiff(
+  const { status, lines, removed } = parseDiff(
     git(root, 'diff', '--unified=0', '--no-color', '--no-ext-diff', from, '--')
   );
   for (const file of attempt(root, 'ls-files', '--others', '--exclude-standard')
@@ -124,5 +169,5 @@ export function changesSince(root: string, base: string | null): ChangeMap {
     status.set(file, 'new');
     lines.set(file, new Set([Infinity]));
   }
-  return { base: attempt(root, 'rev-parse', '--short', from) || from, head, branch, status, lines };
+  return { base: attempt(root, 'rev-parse', '--short', from) || from, head, branch, status, lines, removed };
 }

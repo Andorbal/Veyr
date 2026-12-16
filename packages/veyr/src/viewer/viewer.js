@@ -830,17 +830,92 @@
     return lines;
   }
 
+  // A line of code reads like a diff: what the change added or rewrote has a green background and a +,
+  // what it removed sits in red with a −, where it stood. Whether a line ran is in a column of its own,
+  // left of the number: a bar for this step, a faint bar for another step, an orange ! for changed code
+  // that no step ran. Code that could have run in this step and did not is faded.
   function rowHtml(f, n, html, stepLines) {
     const pr = setOf(f.prLines).has(n);
     const neverRan = setOf(f.unreached).has(n);
     const ranNow = stepLines ? stepLines.has(n) : false;
     const ranEver = setOf(f.ranInScenarios).has(n) || setOf(f.ranAtStartup).has(n);
     const cls = ['row'];
-    if (pr) cls.push('pr');
+    if (pr) cls.push('add');
+    if (stepLines && !ranNow && setOf(f.executable).has(n)) cls.push('dim');
+    const run = neverRan
+      ? '<i class="run never" title="Changed, and no step ran it">!</i>'
+      : ranNow
+        ? '<i class="run now" title="Ran in this step"></i>'
+        : ranEver
+          ? '<i class="run ever" title="Ran in another step"></i>'
+          : '<i class="run"></i>';
     if (neverRan) cls.push('never');
-    else if (ranNow) cls.push('ran');
-    else if (ranEver) cls.push('seen');
-    return `<div class="${cls.join(' ')}" id="L${n}"><span class="no">${n}</span><span class="src">${html || ' '}</span></div>`;
+    else if (ranNow) cls.push('now');
+    return `<div class="${cls.join(' ')}" id="L${n}">${run}<span class="no">${n}</span><span class="sign">${pr ? '+' : ''}</span><span class="src">${html || ' '}</span></div>`;
+  }
+  const removedAfter = (f) => new Map((f.removed || []).map((r) => [r.after, r.lines]));
+  const delRows = (texts) =>
+    (texts || [])
+      .map(
+        (t) =>
+          `<div class="row del"><i class="run"></i><span class="no"></span><span class="sign">−</span><span class="src">${esc(t) || ' '}</span></div>`
+      )
+      .join('');
+
+  // A changed file opens on its changes, three lines around each, like a diff; the rest folds into rows
+  // that open the whole file. A file the change did not touch, or a line asked for outside the changes,
+  // shows the whole file.
+  const CONTEXT = 3;
+  let drawn = null; // what the drawer shows: { f, stepLines, whole }
+  function changesOnly(f) {
+    if (f.status === 'as-is') return null;
+    const show = new Set();
+    const near = (n) => {
+      for (let k = n - CONTEXT; k <= n + CONTEXT; k++) show.add(k);
+    };
+    for (const n of setOf(f.prLines)) near(n);
+    for (const r of f.removed || []) {
+      near(r.after);
+      near(r.after + 1);
+    }
+    return show;
+  }
+  function drawFile() {
+    const { f, stepLines, whole } = drawn;
+    const lines = highlighted(f);
+    const removed = removedAfter(f);
+    const show = whole ? null : changesOnly(f);
+    let html = delRows(removed.get(0));
+    let folded = 0;
+    const fold = () => {
+      if (folded)
+        html += `<button class="fold" data-whole="1">⋯ ${plural(folded, 'unchanged line')}</button>`;
+      folded = 0;
+    };
+    lines.forEach((text, i) => {
+      const n = i + 1;
+      if (show && !show.has(n)) {
+        folded++;
+        return;
+      }
+      fold();
+      html += rowHtml(f, n, text, stepLines) + delRows(removed.get(n));
+    });
+    fold();
+    $('d-lines').innerHTML = html;
+    const toggle = $('d-whole');
+    toggle.hidden = f.status === 'as-is';
+    toggle.textContent = whole ? 'Changes only' : 'Whole file';
+  }
+  // Scroll the drawer to a line, opening the whole file first when the line is folded away.
+  function showLine(n) {
+    if (!$(`L${n}`) && drawn && !drawn.whole) {
+      drawn.whole = true;
+      drawFile();
+    }
+    const row = $(`L${n}`);
+    if (row) $('d-code').scrollTop = Math.max(0, row.offsetTop - 90);
+    return row;
   }
 
   function openFile(fileId, side, line) {
@@ -856,30 +931,35 @@
       f.status === 'as-is' ? 'border:1px solid var(--line);color:var(--ink-3)' : '';
     $('d-name').textContent = f.path;
     $('d-legend').innerHTML =
-      (tour ? '' : '<span><i class="k-pr"></i>Written by the change</span>') +
-      (step ? '<span><i class="k-ran"></i>Ran in this step</span>' : '') +
-      '<span style="color:var(--ran)">Green line number: ran in some step</span>' +
-      (f.unreached.length ? '<span><i class="k-never"></i>Changed, and no step ran it</span>' : '');
+      (f.status !== 'as-is'
+        ? '<span><i class="k-add">+</i>added or changed</span>' +
+          (f.removed && f.removed.length ? '<span><i class="k-del">−</i>removed</span>' : '')
+        : '') +
+      (step ? '<span><i class="k-now"></i>ran in this step</span>' : '') +
+      '<span><i class="k-ever"></i>ran in another step</span>' +
+      (f.unreached.length ? '<span><i class="k-never">!</i>changed, and no step ran it</span>' : '') +
+      (step ? '<span class="k-dim">faded: code that did not run in this step</span>' : '');
     const entry = entries.find((r) => String(r.side) === String(side)) || entries[0];
     const jumps = entry ? entry.fns.filter((fn) => !/^(get|set) |_\d+$|^\$/.test(fn.name)) : [];
     $('d-jumps').innerHTML = jumps
       .map((fn) => `<button class="jump" data-line="${fn.line}">${esc(fn.name)} :${fn.line}</button>`)
       .join('');
-    $('d-lines').innerHTML = highlighted(f)
-      .map((html, i) => rowHtml(f, i + 1, html, stepLines))
-      .join('');
+    drawn = { f, stepLines, whole: false };
+    drawFile();
     $('drawer').hidden = false;
     $('scrim').hidden = false;
-    const asked = line ? $(`L${line}`) : null;
+    const asked = line ? showLine(line) : null;
     if (asked) asked.classList.add('target');
-    const lines = $('d-lines');
-    const target =
-      asked ||
-      lines.querySelector('.row.pr.ran') ||
-      lines.querySelector('.row.ran') ||
-      lines.querySelector('.row.never') ||
-      lines.querySelector('.row.pr');
-    $('d-code').scrollTop = target ? Math.max(0, target.offsetTop - 90) : 0;
+    else {
+      const lines = $('d-lines');
+      const target =
+        lines.querySelector('.row.add.now') ||
+        lines.querySelector('.row.never') ||
+        lines.querySelector('.row.add') ||
+        lines.querySelector('.row.del') ||
+        lines.querySelector('.row.now');
+      $('d-code').scrollTop = target ? Math.max(0, target.offsetTop - 90) : 0;
+    }
     $('d-close').focus();
   }
   function closeFile() {
@@ -910,7 +990,9 @@
         `<span class="c">${plural(size(f.unreached), 'line')}</span><button class="linkish" data-file="${f.id}">Open file</button></header><div class="code"><div class="lines">`;
       blocks.forEach(([from, to], i) => {
         if (i) html += '<div class="gap">⋯</div>';
-        for (let n = from; n <= to; n++) html += rowHtml(f, n, lines[n - 1], null);
+        const removed = removedAfter(f);
+        for (let n = from; n <= to; n++)
+          html += rowHtml(f, n, lines[n - 1], null) + (n < to ? delRows(removed.get(n)) : '');
       });
       html += '</div></div></section>';
     }
@@ -1050,9 +1132,12 @@
       }
     } else if (el.dataset.file)
       openFile(Number(el.dataset.file), el.dataset.side, Number(el.dataset.goto) || 0);
-    else if (el.dataset.line) {
-      const row = $(`L${el.dataset.line}`);
-      if (row) $('d-code').scrollTop = Math.max(0, row.offsetTop - 90);
+    else if (el.dataset.line) showLine(Number(el.dataset.line));
+    else if (el.dataset.whole || el.id === 'd-whole') {
+      const keep = $('d-code').scrollTop;
+      drawn.whole = el.id === 'd-whole' ? !drawn.whole : true;
+      drawFile();
+      $('d-code').scrollTop = el.dataset.whole ? keep : 0;
     } else if (el.id === 'd-close' || el.id === 'scrim') closeFile();
   });
   // The width of the list of steps: dragged on its edge, kept for the next time this page is opened.

@@ -42,6 +42,31 @@ describe('parseDiff', () => {
     expect([...(lines.get('src/a.ts') ?? [])]).toEqual([3, 4, 19]);
     expect([...(lines.get('src/new.ts') ?? [])]).toEqual([1, 2, 3]);
   });
+  it('keeps the lines a change removed, after the new line they followed', () => {
+    // "+11,0": a hunk with no new lines names the line its removed lines followed.
+    expect(parseDiff(DIFF).removed.get('src/a.ts')).toEqual([
+      { after: 11, lines: ['old', 'older'] },
+      { after: 18, lines: ['x'] },
+    ]);
+    expect(parseDiff(DIFF).removed.has('src/new.ts')).toBe(false);
+  });
+  it('counts a hunk, so a removed "-- " line or an added "++ " line is not a file header', () => {
+    const tricky = [
+      'diff --git a/q.sql b/q.sql',
+      '--- a/q.sql',
+      '+++ b/q.sql',
+      '@@ -1,2 +1,2 @@',
+      '--- a comment',
+      '-select 1',
+      '+++ counter',
+      '+select 2',
+      '\\ No newline at end of file',
+    ].join('\n');
+    const read = parseDiff(tricky);
+    expect([...read.status.keys()]).toEqual(['q.sql']);
+    expect([...(read.lines.get('q.sql') ?? [])]).toEqual([1, 2]);
+    expect(read.removed.get('q.sql')).toEqual([{ after: 0, lines: ['-- a comment', 'select 1'] }]);
+  });
   it('tells new files from edited ones and ignores deleted ones', () => {
     expect(status.get('src/a.ts')).toBe('edited');
     expect(status.get('src/new.ts')).toBe('new');
