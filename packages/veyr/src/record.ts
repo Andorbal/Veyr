@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildSite, type BuildSummary } from './build/build.js';
+import { resolveBase } from './build/git.js';
 import { startCollector, type Observer } from './collector/collector.js';
 import { loadConfig, sourceFilter, type ProcessConfig } from './config.js';
 import { prepareTests, type Command } from './dotnet-tests.js';
@@ -107,6 +108,9 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   const log = options.log ?? ((line: string) => console.log(line));
   const { config, dir: configDir } = loadConfig(options.cwd, options.config);
   const root = repoRoot(options.cwd);
+  // Before anything runs: a base git cannot find would otherwise fail only after the whole recording.
+  const base = options.base ? resolveBase(root, options.base) : null;
+  if (base && base !== options.base) log(`veyr: --base ${options.base}: comparing with ${base}`);
   const out = path.resolve(options.cwd, options.out ?? config.out ?? '.veyr');
   const recording = path.join(out, 'recording');
   const site = path.join(out, 'site');
@@ -245,7 +249,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     recording,
     site,
     root,
-    base: options.base ?? null,
+    base,
     sources,
     mask: config.mask,
   });

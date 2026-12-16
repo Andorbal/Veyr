@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { parseDiff } from './git.js';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { parseDiff, resolveBase } from './git.js';
 
 const DIFF = `diff --git a/src/a.ts b/src/a.ts
 index 1111111..2222222 100644
@@ -42,5 +46,35 @@ describe('parseDiff', () => {
     expect(status.get('src/a.ts')).toBe('edited');
     expect(status.get('src/new.ts')).toBe('new');
     expect(status.has('src/old.ts')).toBe(false);
+  });
+});
+
+describe('resolveBase', () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-git-')));
+  const run = (...args: string[]): string =>
+    execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  run('init', '-q', '-b', 'main');
+  run('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'first');
+  // A branch that was fetched and never checked out: only origin/release-2 exists.
+  run('update-ref', 'refs/remotes/origin/release-2', 'HEAD');
+  afterAll(() => fs.rmSync(repo, { recursive: true, force: true }));
+
+  it('takes a name git knows as it is', () => {
+    expect(resolveBase(repo, 'main')).toBe('main');
+    expect(resolveBase(repo, 'origin/release-2')).toBe('origin/release-2');
+  });
+
+  it('falls back to the remote branch of that name', () => {
+    expect(resolveBase(repo, 'release-2')).toBe('origin/release-2');
+  });
+
+  it('says what it tried, and names like it, when neither is there', () => {
+    expect(() => resolveBase(repo, 'release')).toThrow(
+      /no branch, tag or commit by that name here, nor origin\/release\. .*Names like it: origin\/release-2/
+    );
+  });
+
+  it('says so outside a git repository', () => {
+    expect(() => resolveBase(os.tmpdir(), 'main')).toThrow(/not in a git repository/);
   });
 });

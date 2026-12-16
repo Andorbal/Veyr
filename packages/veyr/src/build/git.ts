@@ -12,13 +12,21 @@ export interface ChangeMap {
   lines: Map<string, Set<number>>;
 }
 
-const git = (root: string, ...args: string[]): string =>
-  execFileSync('git', args, {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 1 << 28,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
+const git = (root: string, ...args: string[]): string => {
+  try {
+    return execFileSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    // What git itself said, not only that it failed.
+    const failed = error as { stderr?: string; message: string };
+    const said = (failed.stderr ?? '').trim() || failed.message;
+    throw new Error(`git ${args.join(' ')} failed: ${said}`, { cause: error });
+  }
+};
 
 const attempt = (root: string, ...args: string[]): string => {
   try {
@@ -60,6 +68,42 @@ export function parseDiff(diff: string): Pick<ChangeMap, 'status' | 'lines'> {
 }
 
 /**
+ * The base as git can use it: the name as given when it resolves, else
+ * `origin/<name>` (a branch that was fetched but never checked out has only
+ * that). Throws, saying what was tried, when neither does: before a
+ * recording, so a long test run is not wasted on a name git does not know.
+ */
+export function resolveBase(root: string, base: string): string {
+  if (!attempt(root, 'rev-parse', '--git-dir')) {
+    throw new Error(
+      `--base ${base}: ${root} is not in a git repository, so there is nothing to compare with.`
+    );
+  }
+  const known = (ref: string): boolean =>
+    attempt(root, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`) !== '';
+  if (known(base)) return base;
+  const remote = `origin/${base.replace(/^refs\/heads\//, '')}`;
+  if (!base.startsWith('origin/') && known(remote)) return remote;
+  const like = attempt(
+    root,
+    'branch',
+    '--all',
+    '--format=%(refname:short)',
+    '--list',
+    `*${base.split('/').pop() ?? base}*`
+  )
+    .split('\n')
+    .filter(Boolean)
+    .slice(0, 8);
+  throw new Error(
+    `--base ${base}: git knows no branch, tag or commit by that name here` +
+      (base.startsWith('origin/') ? '' : `, nor ${remote}`) +
+      '. Fetch it first (git fetch origin), or give the name as git branch --all shows it.' +
+      (like.length ? ` Names like it: ${like.join(', ')}` : '')
+  );
+}
+
+/**
  * Compare the working tree with where it left `base`. Uncommitted edits and
  * new untracked files count as part of the change, because they are part of
  * what was recorded.
@@ -68,6 +112,7 @@ export function changesSince(root: string, base: string | null): ChangeMap {
   const head = attempt(root, 'rev-parse', '--short', 'HEAD');
   const branch = attempt(root, 'rev-parse', '--abbrev-ref', 'HEAD');
   if (!base) return { base: null, head, branch, status: new Map(), lines: new Map() };
+  base = resolveBase(root, base);
   const from = attempt(root, 'merge-base', base, 'HEAD') || base;
   const { status, lines } = parseDiff(
     git(root, 'diff', '--unified=0', '--no-color', '--no-ext-diff', from, '--')
