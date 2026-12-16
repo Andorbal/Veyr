@@ -457,9 +457,11 @@ than without Veyr, mostly because they run one at a time.
     here`; the troubleshooting table has the fix.
   - Commands in `steps.run` and `processes` run through `cmd.exe`, which cannot start in a
     `\\Mac\…` folder. `dotnet.tests` does not use `cmd.exe`.
-  - Use one spelling of the folder for everything: build, record and `git` all from `\\Mac\…`, or
-    all from the same drive letter. A `.pdb` written under one spelling does not match a repository
-    root found under the other, and its files are then not counted as the project's.
+  - A `.pdb` written under another spelling of the folder (`Z:\…` against `\\Mac\…`), or on the Mac,
+    names source files outside the repository root. `veyr record` looks for each under the root by
+    the end of its path and says what it found: `source paths: … found under the repository root
+    in place of …`. A file it cannot find there is named in a `source paths: … are not under the
+    repository root` line.
 
 ## The .NET part (modern .NET)
 
@@ -713,7 +715,8 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 | .NET: the application will not start under `veyr record`, and starts by hand | The startup hook cannot load: the target is older than .NET 8 | Not supported below .NET 8. Tell the person the target framework |
 | .NET: calls, but no requests received | The startup hook was not loaded: something between Veyr and the application dropped the environment (a launcher script, a container), or the application is not ASP.NET Core | Start the application directly, with the `dotnet run` form above. .NET Framework: expected, requests are not built there |
 | .NET: calls and requests, no `sql:` line | The application reaches the database without EF Core, through a driver Veyr has not been run with | Tell the person the data access library and its version |
-| Functions are listed but `0 files` in the summary, or C# files are missing | `sources.include` matches nothing, or the build writes `/_/…` paths into the `.pdb` | Use `"**/*.cs"`. Build without `ContinuousIntegrationBuild` |
+| Functions are listed but `0 files` in the summary, or C# files are missing | `sources.include` matches nothing | Use `"**/*.cs"` |
+| `veyr: X.dll: source paths: N of M are not under the repository root …, so their calls and lines are not shown`, and steps say no application code ran | The `.pdb` names its source files under a folder that is not this repository, and Veyr found no file under the root with the same end of path. The repository root is wrong (the line names it), or the sources are not in this checkout | Check that the root it names is the checkout. If git cannot read the repository, see the row about that. Look at the path the `.pdb` names: is the same file in this checkout? |
 | A step lists no application functions, others do | That step did not reach the server, or it only ran code that is not a named function | `veyr report --step <id>` shows what the step did |
 | The run is very slow, or the report shows thousands of calls in one step | A function called in a tight loop | .NET: leave the assembly that holds it out of `weave`. Tell the person |
 | Path D: `NO SCENARIO WAS RECORDED`, and `veyr record` printed no `NUnit … tests` line | The test project does not reference NUnit 3 or later (or, the other way, its assembly is not in `weave`) | NUnit 2 is not supported. Without `dotnet.tests`: make `weave` match the test `.dll` in the test project's build folder |

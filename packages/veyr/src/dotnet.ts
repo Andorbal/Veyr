@@ -86,9 +86,14 @@ export function findTools(
   };
   const current = found();
   const sources = newestSource(tools);
-  const stale =
-    current !== null &&
-    sources > Math.min(fs.statSync(current.weaver).mtimeMs, fs.statSync(current.hook).mtimeMs);
+  // When Veyr last built them. Not the assemblies' own times: a build leaves an output it did not change
+  // as it was (the startup hook, after a change to the weaver only), which would look stale for ever.
+  const stamp = path.join(tools, 'src', 'Veyr.Weaver', 'bin', 'Release', '.veyr-built');
+  const builtAt = (tools: DotnetTools): number =>
+    fs.existsSync(stamp)
+      ? fs.statSync(stamp).mtimeMs
+      : Math.min(fs.statSync(tools.weaver).mtimeMs, fs.statSync(tools.hook).mtimeMs);
+  const stale = current !== null && sources > builtAt(current);
   if (current && !stale) return current;
   if (!sources) {
     if (current) return current;
@@ -117,6 +122,7 @@ export function findTools(
   }
   const now = found();
   if (!now) throw new Error(`The .NET recorder was built, and still not found in ${tools}.`);
+  fs.writeFileSync(stamp, `${new Date().toISOString()}\n`);
   return now;
 }
 
@@ -191,18 +197,22 @@ export function parseBatch(output: string): BatchResult[] {
  * projects has hundreds of DLLs to weave, and one .NET start each would cost
  * minutes. The list goes in a file, so no command line grows too long.
  */
-function batch(tools: DotnetTools, assemblies: string[], restoring: boolean): BatchResult[] {
+function batch(tools: DotnetTools, assemblies: string[], restoring: boolean, root?: string): BatchResult[] {
   if (!assemblies.length) return [];
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-weave-'));
   const list = path.join(folder, 'assemblies.txt');
   fs.writeFileSync(list, assemblies.join('\n') + '\n');
   let output: string;
   try {
-    output = execFileSync('dotnet', [tools.weaver, '--batch', list, ...(restoring ? ['--restore'] : [])], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      maxBuffer: 256 * 1024 * 1024,
-    });
+    output = execFileSync(
+      'dotnet',
+      [tools.weaver, '--batch', list, ...(restoring ? ['--restore'] : []), ...(root ? ['--root', root] : [])],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: 256 * 1024 * 1024,
+      }
+    );
   } catch (error) {
     const failed = error as { stderr?: string; stdout?: string; message: string };
     const said = (failed.stderr || failed.stdout || failed.message).trim();
@@ -238,7 +248,8 @@ export function weave(
   patterns: string[],
   files: string[],
   configDir: string,
-  log: (line: string) => void
+  log: (line: string) => void,
+  root?: string
 ): string[] {
   const assemblies = new Set<string>(files.map((file) => path.resolve(file)));
   const empty: string[] = [];
@@ -263,7 +274,7 @@ export function weave(
   const woven: string[] = [];
   const tests: string[] = [];
   const failed = new Map<string, string[]>();
-  for (const result of batch(tools, all, false)) {
+  for (const result of batch(tools, all, false, root)) {
     const name = path.basename(result.path);
     if (!result.ok) {
       const why = result.output.split('\n').pop() ?? '';
@@ -276,6 +287,8 @@ export function weave(
     // The weaver says so when an assembly holds tests that will report the steps.
     const said = testsSaid(result.output);
     if (said) tests.push(`${path.basename(result.path)}: ${said}`);
+    // Source files the pdb names outside the repository root: found under it, or lost.
+    for (const line of pathsSaid(result.output)) tests.push(`${path.basename(result.path)}: ${line}`);
   }
   for (const [reason, names] of failed) {
     const unique = [...new Set(names)];
@@ -324,6 +337,14 @@ export function testsSaid(output: string): string | null {
     .map((line) => line.trim())
     .filter((line) => /^NUnit \S+ tests:/.test(line) || /\[Parallelizable\].* removed/.test(line));
   return lines.length ? lines.join('; ') : null;
+}
+
+/** The weaver's "source paths: …" lines. */
+export function pathsSaid(output: string): string[] {
+  return output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('source paths: '));
 }
 
 /** The environment a .NET process needs to report requests and SQL. */

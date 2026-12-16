@@ -190,7 +190,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   let exitCode: number;
   try {
     if (dotnet && config.dotnet) {
-      woven = weave(dotnet, config.dotnet.weave ?? [], prepared.assemblies, configDir, log);
+      woven = weave(dotnet, config.dotnet.weave ?? [], prepared.assemblies, configDir, log, root);
     }
     for (const [name, spec] of Object.entries<ProcessConfig>(config.processes ?? {})) {
       log(`veyr: starting ${name}: ${spec.run}`);

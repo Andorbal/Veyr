@@ -26,10 +26,12 @@ internal static class AssemblyWeaver
 {
     private const string MapTypeName = "<VeyrMap>";
 
-    private sealed class SourceFile(int index, string path)
+    private sealed class SourceFile(int index, string path, string pdbPath)
     {
         public readonly int Index = index;
         public readonly string Path = path;
+        /// <summary>The path as the pdb has it; Path differs when the file was found under the root by its end.</summary>
+        public readonly string PdbPath = pdbPath;
         public readonly SortedSet<int> Lines = [];
         public FieldDefinition? Hits;
     }
@@ -55,7 +57,7 @@ internal static class AssemblyWeaver
         }
     }
 
-    public static int Weave(string assemblyPath, string? outDir, string recorderPath, WovenBefore? before = null)
+    public static int Weave(string assemblyPath, string? outDir, string recorderPath, WovenBefore? before = null, SourceRoot? roots = null)
     {
         if (!File.Exists(recorderPath)) throw new FileNotFoundException($"Veyr.Recorder.dll not found at {recorderPath}");
         string? key = before?.Key(assemblyPath);
@@ -93,6 +95,7 @@ internal static class AssemblyWeaver
         var recorded = new List<Recorded>();
         var skipped = new SortedDictionary<string, int>();
         SourceSpans sources = before?.Sources ?? new SourceSpans();
+        roots ??= new SourceRoot(null);
         int fromStatements = 0;
 
         List<MethodDefinition> methods = module.GetTypes().SelectMany(type => type.Methods).Where(method => method.HasBody).ToList();
@@ -110,7 +113,7 @@ internal static class AssemblyWeaver
         foreach (MethodDefinition method in methods)
         {
             List<SequencePoint> points = RealPoints(method);
-            foreach (SequencePoint point in points) FileOf(files, point).Lines.Add(point.StartLine);
+            foreach (SequencePoint point in points) FileOf(files, point, roots).Lines.Add(point.StartLine);
             if (points.Count > 0) counted.Add(method);
 
             // The source a call event points at: the method's own lines, or its state machine's.
@@ -124,10 +127,10 @@ internal static class AssemblyWeaver
             // A method normally sits in one file; with #line directives it may not, and then the file of
             // its first statement wins.
             SequencePoint firstPoint = bodyPoints.MinBy(point => point.Offset)!;
-            SourceFile file = FileOf(files, firstPoint);
+            SourceFile file = FileOf(files, firstPoint, roots);
             List<SequencePoint> inFile = bodyPoints.Where(point => point.Document.Url == firstPoint.Document.Url).ToList();
             (int Line, int End) span = (inFile.Min(point => point.StartLine), inFile.Max(point => point.EndLine));
-            if (sources.FunctionAround(firstPoint.Document.Url, firstPoint.StartLine, firstPoint.StartColumn) is { } exact)
+            if (sources.FunctionAround(file.Path, firstPoint.StartLine, firstPoint.StartColumn) is { } exact)
             {
                 // Trusted only when it encloses the statements: a stale or edited source file would not.
                 if (exact.Line <= span.Line && exact.End >= span.End) span = exact;
@@ -203,6 +206,7 @@ internal static class AssemblyWeaver
             $"  {orderedFiles.Count} source files, {orderedFiles.Sum(file => file.Lines.Count)} executable lines",
             $"  {recorded.Count} methods recorded as calls, {counted.Count} methods count lines",
         };
+        said.AddRange(PathsSaid(orderedFiles, roots));
         if (fromStatements > 0) said.Add($"  {fromStatements} of those have line/end taken from their statements (source not found, not C#, or top-level statements)");
         foreach ((string reason, int count) in skipped) said.Add($"  {count} not recorded as calls: {reason}");
         if (nunit != null)
@@ -258,19 +262,42 @@ internal static class AssemblyWeaver
         return method.DebugInformation.SequencePoints.Where(point => !point.IsHidden && IsUserSource(point.Document.Url)).ToList();
     }
 
-    /// <summary>Not the output of a source generator: those files live under obj/ and nobody reads them.</summary>
+    /// <summary>Not the output of a source generator (under obj/, read by nobody), nor a file from a package.</summary>
+    /// <summary>
+    /// "source paths: …" lines: files found under the repository root in place of the folder the pdb names,
+    /// and files that are not under it at all, whose calls and lines cannot be shown. veyr record prints them.
+    /// </summary>
+    private static IEnumerable<string> PathsSaid(List<SourceFile> files, SourceRoot roots)
+    {
+        if (roots.Root == null || files.Count == 0) yield break;
+        List<SourceFile> moved = files.Where(file => file.Path != file.PdbPath).ToList();
+        if (moved.Count > 0)
+        {
+            string from = string.Join(", ", roots.Replaced.Where(prefix => moved.Any(file => file.PdbPath.Replace('\\', '/').StartsWith(prefix, StringComparison.OrdinalIgnoreCase))));
+            yield return $"  source paths: {moved.Count} of {files.Count} found under the repository root in place of {from}";
+        }
+        List<SourceFile> outside = files.Where(file => !roots.Under(file.Path)).ToList();
+        if (outside.Count > 0)
+        {
+            yield return $"  source paths: {outside.Count} of {files.Count} are not under the repository root {roots.Root}, so their calls and lines are not shown; the .pdb names {outside[0].PdbPath}";
+        }
+    }
+
     private static bool IsUserSource(string path)
     {
         string normal = path.Replace('\\', '/');
-        return !normal.Contains("/obj/") && !normal.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase);
+        return !normal.Contains("/obj/")
+            && !normal.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
+            // A file a package adds to the build (Microsoft.NET.Test.Sdk's entry point) lives in the package cache.
+            && !normal.Contains("/.nuget/packages/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static SourceFile FileOf(Dictionary<string, SourceFile> files, SequencePoint point)
+    private static SourceFile FileOf(Dictionary<string, SourceFile> files, SequencePoint point, SourceRoot roots)
     {
         string path = point.Document.Url;
         if (!files.TryGetValue(path, out SourceFile? file))
         {
-            file = new SourceFile(files.Count, path);
+            file = new SourceFile(files.Count, roots.Locate(path), path);
             files.Add(path, file);
         }
         return file;

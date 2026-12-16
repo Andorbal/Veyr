@@ -82,8 +82,10 @@ places where the two are most likely to differ:
 - An application Veyr started is still running afterwards (look for a leftover `node` or `dotnet`
   process, or a port still in use). Antivirus or a locked file can get in the way of stopping a
   process tree and of putting the original assemblies back.
-- "0 files" or nothing recorded, with no error: a repository on another drive than the one Veyr
-  is on, a path with a space in it, or a folder reached through a junction or a mapped drive.
+- "0 files" or nothing recorded: a repository on another drive than the one Veyr is on, a path with
+  a space in it, or a folder reached through a junction or a mapped drive. When a `.pdb` names its
+  files under another spelling of the folder, `veyr record` looks for them under the repository root
+  and prints `source paths: …` lines that say what it found and what it did not.
 - `npx` cannot start a tool that pnpm installed (`Cannot find module '…\@playwright\test\cli.js'`):
   use `pnpm exec` in a pnpm project.
 
@@ -229,7 +231,7 @@ marked, and changed lines that no step ran are listed.
 | The application will not start under `veyr record`, but starts by hand | The startup hook cannot load (target framework below .NET 8), or the woven assembly was refused | Run again with `VEYR_DEBUG=1` set and keep the output |
 | C# calls are missing, requests and SQL are there | The assemblies that ran are not the ones that were woven, or a build ran after weaving | Use `--no-build`; point `weave` at the folder the app runs from |
 | Requests and calls are there, SQL is missing | The app does not use EF Core, and the `SqlClient` listener (never run) did not report | Note the data access library and its version: it decides what to build (`docs/plan.md`, "What to do next", item 2) |
-| `0 files`, or C# files missing from the page | `sources.include` does not match, or the build is deterministic (`ContinuousIntegrationBuild=true` writes `/_/…` paths into the `.pdb`) | Use `**/*.cs`; build without that property |
+| `0 files`, or C# files missing from the page | `sources.include` does not match, or a `source paths: … are not under the repository root` line says the `.pdb` names files Veyr could not find in the checkout | Use `**/*.cs`; read that line |
 | Steps are there but the C# under them is empty, and it worked a moment ago | A previous run was killed hard and left the app running on the port | Stop the leftover process |
 | Recording is very slow in one step | A method called tens of thousands of times: each recorded call costs about 50 ns and an event | Leave the assembly that holds it out of `weave` |
 

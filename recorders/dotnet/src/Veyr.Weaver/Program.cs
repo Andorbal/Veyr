@@ -5,6 +5,9 @@
 //   Veyr.Weaver <assembly.dll> --restore    put the originals back
 //   --recorder <Veyr.Recorder.dll>          the runtime to place beside the woven assembly
 //                                           (default: the copy beside this tool)
+//   --root <dir>                            the repository root the recording is made against: a source
+//                                           file the pdb names outside it is looked for under it by the
+//                                           end of its path (SourceRoot), and the weave says what it found
 //   Veyr.Weaver --batch <list> [--restore]  every assembly named in <list>, one full path a line, in one
 //                                           run: what veyr record uses. After each assembly's own output
 //                                           comes a line "##veyr ok <path>" or "##veyr failed <path>".
@@ -15,7 +18,7 @@ using Veyr.Weaver;
 
 if (args.Length == 0 || args[0] is "-h" or "--help")
 {
-    Console.Error.WriteLine("usage: Veyr.Weaver <assembly.dll> [--out <dir>] [--restore] [--recorder <Veyr.Recorder.dll>]");
+    Console.Error.WriteLine("usage: Veyr.Weaver <assembly.dll> [--out <dir>] [--restore] [--recorder <Veyr.Recorder.dll>] [--root <dir>]");
     return 2;
 }
 
@@ -24,6 +27,7 @@ string assembly = batch ?? Path.GetFullPath(args[0]);
 string? outDir = null;
 string recorder = Path.Combine(AppContext.BaseDirectory, "Veyr.Recorder.dll");
 bool restore = false;
+string? root = null;
 for (int i = batch != null ? 2 : 1; i < args.Length; i++)
 {
     switch (args[i])
@@ -31,6 +35,7 @@ for (int i = batch != null ? 2 : 1; i < args.Length; i++)
         case "--out": outDir = Path.GetFullPath(args[++i]); break;
         case "--recorder": recorder = Path.GetFullPath(args[++i]); break;
         case "--restore": restore = true; break;
+        case "--root": root = Path.GetFullPath(args[++i]); break;
         default:
             Console.Error.WriteLine($"unknown argument: {args[i]}");
             return 2;
@@ -45,6 +50,7 @@ if (batch != null)
         return 2;
     }
     var woven = new WovenBefore();
+    var roots = new SourceRoot(root);
     foreach (string line in File.ReadAllLines(batch))
     {
         if (string.IsNullOrWhiteSpace(line)) continue;
@@ -52,7 +58,7 @@ if (batch != null)
         bool ok;
         try
         {
-            ok = (restore ? Deployment.Restore(path) : AssemblyWeaver.Weave(path, null, recorder, woven)) == 0;
+            ok = (restore ? Deployment.Restore(path) : AssemblyWeaver.Weave(path, null, recorder, woven, roots)) == 0;
         }
         catch (Exception error)
         {
@@ -67,7 +73,7 @@ if (batch != null)
 try
 {
     if (restore) return Deployment.Restore(assembly);
-    return AssemblyWeaver.Weave(assembly, outDir, recorder);
+    return AssemblyWeaver.Weave(assembly, outDir, recorder, null, new SourceRoot(root));
 }
 catch (Exception error)
 {

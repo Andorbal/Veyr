@@ -94,6 +94,26 @@ weave --batch out/batch.txt --restore > /dev/null
 cmp -s out/batch-b/Shop.Basket.dll fixtures/Shop.Basket.Tests/bin/nunit-4.6.1/Debug/net10.0/Shop.Basket.dll && ! test -f out/batch-b/Shop.Basket.dll.veyr-orig \
   && echo "PASS  a batch restores the originals" || { echo "FAIL  the batch restore"; exit 1; }
 
+# A .pdb whose source paths are not under the repository root: the same folder under another name (Z:\ and
+# \\Mac\…), a build on another machine sharing the folder, a PathMap. The weaver finds the files under the root
+# by the end of their path; with a root that does not hold them, it says that their calls cannot be shown.
+mkdir -p out/pathmap && cp -R fixtures/Shop.Money out/pathmap/ && rm -rf out/pathmap/Shop.Money/bin out/pathmap/Shop.Money/obj
+printf '%s\n' '<Project><PropertyGroup><PathMap>$(MSBuildThisFileDirectory)=Z:\app\</PathMap></PropertyGroup></Project>' > out/pathmap/Directory.Build.props
+dotnet build out/pathmap/Shop.Money -f net8.0 -p:DebugType=portable -v q --nologo | tail -3
+printf '%s\n' "$here/out/pathmap/Shop.Money/bin/Debug/net8.0/Shop.Money.dll" > out/pathmap.txt
+weave --batch out/pathmap.txt --root "$here/out/pathmap" > out/pathmap-weave.txt
+grep -q "source paths: 1 of 1 found under the repository root in place of Z:/app/" out/pathmap-weave.txt \
+  && ! grep -q "not under the repository root" out/pathmap-weave.txt \
+  && echo "PASS  source paths a .pdb names elsewhere (Z:\\app\\…) are found under the repository root" \
+  || { echo "FAIL  the weave did not find the PathMap'd sources:"; cat out/pathmap-weave.txt; exit 1; }
+weave --batch out/pathmap.txt --restore > /dev/null
+mkdir -p out/elsewhere
+weave --batch out/pathmap.txt --root "$here/out/elsewhere" > out/pathmap-lost.txt
+grep -q "source paths: 1 of 1 are not under the repository root .*so their calls and lines are not shown; the .pdb names Z:.app.Shop.Money.Money.cs" out/pathmap-lost.txt \
+  && echo "PASS  source files that cannot be found under the root are named, with the reason" \
+  || { echo "FAIL  the weave did not say the sources are outside the root:"; cat out/pathmap-lost.txt; exit 1; }
+weave --batch out/pathmap.txt --restore > /dev/null
+
 echo "== edge cases: the same output woven and unwoven"
 for configuration in Debug Release; do
   dotnet "out/edge-$configuration/Edge.dll" > "out/edge-$configuration.txt" 2>&1

@@ -182,9 +182,10 @@ Limits of the weaver as it stands:
 
 - **Portable PDB beside the assembly only.** Embedded PDBs and Windows PDBs are not read. Without a PDB
   the weaver refuses.
-- **Paths are taken from the PDB as they are** and made relative to `VEYR_ROOT` at run time. A
-  deterministic CI build (`ContinuousIntegrationBuild=true`) writes `/_/src/…`, which is under no root:
-  nothing would be recorded. Untested; needs a path map option.
+- **Paths are taken from the PDB** and made relative to `VEYR_ROOT` at run time. Given `--root` (as
+  `veyr record` gives it), the weaver looks for a path outside the root under it by the end of the path
+  (`SourceRoot`), which covers another spelling of the same folder and a `PathMap` (checked in `run.sh`
+  with `Z:\app\`). A deterministic CI build's `/_/src/…` is a `PathMap` too; not tried on its own.
 - **Generated code is skipped by path** (`/obj/`, `*.g.cs`). Razor views were not tried.
 - **One assembly per invocation.** The caller chooses which to weave; there is no "weave everything of
   mine in this folder".

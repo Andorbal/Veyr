@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { expand, findTools, hookEnv, parseBatch, testsSaid } from './dotnet.js';
+import { expand, findTools, hookEnv, parseBatch, pathsSaid, testsSaid } from './dotnet.js';
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'veyr-dotnet-')));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -47,6 +47,27 @@ describe('findTools', () => {
   it('says so when the recorder is neither built nor buildable', () => {
     expect(() => findTools('no-such-folder', root)).toThrow(/not built, and its sources are not in/);
   });
+
+  it('is not built again when Veyr built it after the newest source, though an output is older', () => {
+    // A change to the weaver alone leaves the startup hook's assembly as it was: that is not stale.
+    const tools = path.join(root, 'tools');
+    const file = (rel: string, seconds: number): void => {
+      const full = path.join(tools, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, '');
+      fs.utimesSync(full, seconds, seconds);
+    };
+    file('src/Veyr.StartupHook/bin/Release/net8.0/Veyr.StartupHook.dll', 1_000);
+    file('src/Veyr.Weaver/bin/Release/net10.0/Veyr.Weaver.dll', 3_000);
+    file('src/Veyr.Weaver/Program.cs', 2_000);
+    file('src/Veyr.Weaver/bin/Release/.veyr-built', 3_000);
+    const said: string[] = [];
+    // Were it built, `dotnet build` of these empty folders would fail and throw.
+    expect(findTools(tools, root, (line) => said.push(line)).hook).toBe(
+      path.join(tools, 'src/Veyr.StartupHook/bin/Release/net8.0/Veyr.StartupHook.dll')
+    );
+    expect(said).toEqual([]);
+  });
 });
 
 describe('hookEnv', () => {
@@ -56,6 +77,22 @@ describe('hookEnv', () => {
     expect(hookEnv(tools, '/own/Hook.dll').DOTNET_STARTUP_HOOKS).toBe(
       ['/own/Hook.dll', '/t/Veyr.StartupHook.dll'].join(path.delimiter)
     );
+  });
+});
+
+describe('pathsSaid', () => {
+  it('passes on what the weaver says about source paths outside the repository root', () => {
+    const output = [
+      'veyr-weave: Shop.Money.dll -> /x/Shop.Money.dll',
+      '  3 source files, 40 executable lines',
+      '  source paths: 2 of 3 found under the repository root in place of Z:/app/',
+      '  source paths: 1 of 3 are not under the repository root /repo, so their calls and lines are not shown; the .pdb names /y/A.cs',
+    ].join('\n');
+    expect(pathsSaid(output)).toEqual([
+      'source paths: 2 of 3 found under the repository root in place of Z:/app/',
+      'source paths: 1 of 3 are not under the repository root /repo, so their calls and lines are not shown; the .pdb names /y/A.cs',
+    ]);
+    expect(pathsSaid('  NUnit 3.14.0 tests: each test is a step')).toEqual([]);
   });
 });
 
