@@ -1,0 +1,507 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Veyr recording format, version 0: one event a provider sends",
+  "description": "A provider sends one of these per line, as JSON. Paths in \"file\" are relative to the repository root.",
+  "oneOf": [
+    {
+      "title": "hello",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "v": {
+          "const": 0
+        },
+        "provider": {
+          "type": "string"
+        },
+        "process": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "browser",
+            "server",
+            "runner",
+            "other"
+          ]
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "provider"
+      ]
+    },
+    {
+      "title": "scenario.start",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "scenario.start"
+        },
+        "title": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "title"
+      ]
+    },
+    {
+      "title": "scenario.end",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "scenario.end"
+        },
+        "status": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "title": "step.start",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "step.start"
+        },
+        "title": {
+          "type": "string"
+        },
+        "keyword": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "title"
+      ]
+    },
+    {
+      "title": "step.end",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "step.end"
+        },
+        "status": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "title": "call",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "call"
+        },
+        "id": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "indirect": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "number"
+        },
+        "end": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "count": {
+          "type": "number"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "file",
+        "line",
+        "name",
+        "t"
+      ]
+    },
+    {
+      "title": "request.out",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "request.out"
+        },
+        "id": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "method",
+        "url",
+        "t"
+      ]
+    },
+    {
+      "title": "request.in",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "request.in"
+        },
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "method",
+        "url",
+        "t"
+      ]
+    },
+    {
+      "title": "response",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "response"
+        },
+        "request": {
+          "type": "string"
+        },
+        "status": {
+          "type": "number"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "status",
+        "t"
+      ]
+    },
+    {
+      "title": "effect",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "effect"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "show": {
+          "$ref": "#/$defs/show"
+        },
+        "error": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "t"
+      ]
+    },
+    {
+      "title": "exchange",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "exchange"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "number"
+        },
+        "requestBody": {},
+        "responseBody": {},
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "method",
+        "url",
+        "status",
+        "t"
+      ]
+    },
+    {
+      "title": "frame",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "frame"
+        },
+        "file": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "file",
+        "t"
+      ]
+    },
+    {
+      "title": "lines",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "lines"
+        },
+        "file": {
+          "type": "string"
+        },
+        "ran": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/range"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "file",
+        "ran"
+      ]
+    },
+    {
+      "title": "source",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "source"
+        },
+        "file": {
+          "type": "string"
+        },
+        "executable": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/range"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "file",
+        "executable"
+      ]
+    },
+    {
+      "title": "rows",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "rows"
+        },
+        "table": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "insert",
+            "update",
+            "delete"
+          ]
+        },
+        "before": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "table",
+        "op"
+      ]
+    },
+    {
+      "title": "marked",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "marked"
+        },
+        "step": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "step"
+      ]
+    }
+  ],
+  "$defs": {
+    "range": {
+      "description": "One line number, or an inclusive [first, last] pair.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file"
+      ]
+    },
+    "show": {
+      "type": "object",
+      "properties": {
+        "as": {
+          "enum": [
+            "text",
+            "json",
+            "table",
+            "image",
+            "diff"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "as",
+        "value"
+      ]
+    }
+  }
+}

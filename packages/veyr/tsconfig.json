@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "outDir": "dist", "rootDir": "src", "types": ["node"], "lib": ["ES2023", "DOM"] },
+  "include": ["src"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/viewer/**",
+    "src/playwright/browser-tracer.js",
+    "src/playwright/action-reporter.js",
+    "src/playwright/entry.cjs"
+  ]
+}

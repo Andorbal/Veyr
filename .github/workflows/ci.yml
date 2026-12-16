@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # By hand, for a branch with no pull request yet: gh workflow run ci.yml --ref <branch>
+  # (GitHub offers this only once the file is on the default branch).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: linux, node ${{ matrix.node }}
+    # Named, not "latest": Playwright supports a fixed list of systems, and the pinned
+    # version here must be on it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is the oldest Node Veyr supports; module loading differs between the two.
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Format, lint, build, types, unit tests, fixture recordings
+        run: pnpm check
+      - name: .NET recorder checks
+        run: recorders/dotnet/e2e/run.sh
+
+  # The same gate on Windows, so that a session there can trust it before a commit.
+  windows:
+    name: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install chromium
+      - name: Format, lint, build, types, unit tests, fixture recordings
+        run: pnpm check
+      # A bash script: on Windows it runs in Git Bash, which Git for Windows installs.
+      - name: .NET recorder checks
+        shell: bash
+        run: recorders/dotnet/e2e/run.sh

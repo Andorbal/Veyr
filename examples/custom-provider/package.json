@@ -1,0 +1,9 @@
+{
+  "name": "veyr-example-custom-provider",
+  "private": true,
+  "type": "module",
+  "description": "Two small custom providers for Veyr: one with the SDK, one with a bare socket.",
+  "dependencies": {
+    "@veyr/sdk": "workspace:*"
+  }
+}

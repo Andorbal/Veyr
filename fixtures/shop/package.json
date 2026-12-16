@@ -1,0 +1,16 @@
+{
+  "name": "veyr-fixture-shop",
+  "private": true,
+  "type": "module",
+  "description": "A very small shop: the app Veyr's own tests record.",
+  "scripts": {
+    "start": "node src/server.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@veyr/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0"
+  }
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <!-- Only to find where a function starts and ends in its source file. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <!-- Not referenced from code (the weaver names the recorder's members itself): built here so a copy
+         of Veyr.Recorder.dll sits beside the weaver, ready to be put next to a woven assembly. -->
+    <ProjectReference Include="..\Veyr.Recorder\Veyr.Recorder.csproj" />
+  </ItemGroup>
+</Project>

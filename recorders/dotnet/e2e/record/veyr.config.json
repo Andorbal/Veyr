@@ -1,0 +1,13 @@
+{
+  "dotnet": { "weave": ["../../fixtures/Shop.Api/bin/Debug/net10.0/Shop.*.dll"] },
+  "processes": {
+    "api": {
+      "run": "dotnet run --no-build --project ../../fixtures/Shop.Api -- --urls http://127.0.0.1:4321",
+      "env": { "Shop__DbPath": "../../out/record.db" },
+      "ready": "http://127.0.0.1:4321/nothing-here"
+    }
+  },
+  "steps": { "run": "node ../real/scenarios.mjs", "env": { "SHOP_URL": "http://127.0.0.1:4321" } },
+  "sources": { "include": ["recorders/dotnet/fixtures/**/*.{cs,js}"] },
+  "out": "../../out/record"
+}

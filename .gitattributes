@@ -1,0 +1,3 @@
+# The same bytes on every system: checks compare files, and a recording names lines.
+* text=auto eol=lf
+*.png binary

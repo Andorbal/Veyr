@@ -1,0 +1,8 @@
+dist/
+node_modules/
+pnpm-lock.yaml
+.veyr/
+recorders/
+fixtures/**/recording/
+**/*.md
+schema/

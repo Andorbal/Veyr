@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veyr</title>
+    <link rel="stylesheet" href="viewer.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1 id="title"></h1>
+      <div class="tally" id="tally"></div>
+      <nav class="tabs" role="tablist" aria-label="Views">
+        <button class="tab" role="tab" data-view="replay">Replay</button>
+        <button class="tab" role="tab" data-view="never-ran" id="never-tab">
+          Never ran <span class="n" id="never-count"></span>
+        </button>
+        <button class="tab" role="tab" data-view="how">How this was made</button>
+      </nav>
+    </header>
+
+    <main class="view" id="replay">
+      <nav class="col steps" id="steps" aria-label="Steps"></nav>
+      <div
+        class="resizer"
+        id="resizer"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        aria-label="Width of the list of steps"
+        title="Drag to change the width"
+      ></div>
+      <section class="col stage" id="stage" aria-live="polite"></section>
+      <section class="col path" id="path" aria-label="What ran in this step"></section>
+    </main>
+    <main class="view page" id="never-ran" hidden><div id="never-body"></div></main>
+    <main class="view page" id="how" hidden><div id="how-body"></div></main>
+
+    <div class="scrim" id="scrim" hidden></div>
+    <aside class="drawer" id="drawer" hidden aria-label="Source file">
+      <header>
+        <span class="badge" id="d-badge"></span>
+        <span class="name" id="d-name"></span>
+        <button class="whole" id="d-removed" hidden aria-pressed="false">Hide removed lines</button>
+        <button class="whole" id="d-whole" hidden>Whole file</button>
+        <button class="close" id="d-close">Close</button>
+      </header>
+      <div class="legend" id="d-legend"></div>
+      <div class="jumps" id="d-jumps"></div>
+      <div class="code" id="d-code"><div class="lines" id="d-lines"></div></div>
+    </aside>
+
+    <script src="data.js"></script>
+    <script src="viewer.js"></script>
+  </body>
+</html>

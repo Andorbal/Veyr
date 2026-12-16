@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A second test project, as a solution has many: modern .NET 8 and NUnit 3, beside Shop.Basket.Tests
+       (.NET Framework 4.8 and .NET 10). Recorded together, from one solution-wide test command. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shop.Basket\Shop.Basket.csproj" />
+  </ItemGroup>
+</Project>
