@@ -44,8 +44,8 @@ describe('expand', () => {
 });
 
 describe('findTools', () => {
-  it('says how to build the recorder when it is not built', () => {
-    expect(() => findTools('no-such-folder', root)).toThrow(/dotnet build -c Release/);
+  it('says so when the recorder is neither built nor buildable', () => {
+    expect(() => findTools('no-such-folder', root)).toThrow(/not built, and its sources are not in/);
   });
 });
 

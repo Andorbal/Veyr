@@ -19,7 +19,7 @@ you, start at [`docs/dotnet-work.md`](docs/dotnet-work.md).
 | `recorders/dotnet` | Weaver (`Veyr.Weaver`), runtime (`Veyr.Recorder`), startup hook, fixtures, checks |
 | `fixtures/shop`, `fixtures/cjs` | Small applications that `pnpm test:fixtures` records |
 | `recorders/dotnet/fixtures/Shop.Basket*` | A library and its NUnit tests, on `net48` and `net10.0`, built once per NUnit version (3, 4, 5); `e2e/nunit.mjs` records them |
-| `recorders/dotnet/fixtures/Shop.Receipts.Tests`, `Shop.Tests.sln` | A second test project (`net8.0`, NUnit 3) and a solution over both; `e2e/solution.mjs` records all the test projects at once |
+| `recorders/dotnet/fixtures/Shop.Receipts.Tests`, `Shop.Money`, `Shop.Tests.sln` | A second test project (`net8.0`, NUnit 3), a library reached only through `Shop.Basket`, and a solution over them; `e2e/solution.mjs` records all the test projects at once, `e2e/tests.mjs` records them from a `dotnet.tests` config |
 | `examples/custom-provider` | A project's own provider, in JavaScript and in Python |
 | `docs/plan.md` | **Status, decisions and what to do next.** Read "Where it stands" and "What to do next" first |
 | `docs/format.md`, `schema/` | The recording format; the schema is generated |

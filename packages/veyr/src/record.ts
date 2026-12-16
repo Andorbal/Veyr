@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { buildSite, type BuildSummary } from './build/build.js';
 import { startCollector, type Observer } from './collector/collector.js';
 import { loadConfig, sourceFilter, type ProcessConfig } from './config.js';
+import { prepareTests, type Command } from './dotnet-tests.js';
 import { findTools, hookEnv, restore, weave } from './dotnet.js';
 import { postgresRows } from './observers/postgres-rows.js';
 import { killTree, startTree } from './processes.js';
@@ -80,6 +81,28 @@ function stop(child: ChildProcess): Promise<void> {
   });
 }
 
+/** Run one command of the scenarios, a shell command or a program with its arguments; resolve with its exit code. */
+function runStep(
+  step: Command | string,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  log: (line: string) => void
+): Promise<number> {
+  const shown =
+    typeof step === 'string'
+      ? step
+      : [step.file, ...step.args.map((arg) => (/[\s"|&<>]/.test(arg) ? `"${arg}"` : arg))].join(' ');
+  log(`veyr: recording: ${shown}`);
+  return new Promise<number>((resolve) => {
+    const child =
+      typeof step === 'string'
+        ? spawn(step, { cwd, env, shell: true, stdio: 'inherit' })
+        : spawn(step.file, step.args, { cwd: step.cwd, env, stdio: 'inherit' });
+    child.on('exit', (code) => resolve(code ?? 1));
+    child.on('error', () => resolve(1));
+  });
+}
+
 export async function record(options: RecordOptions): Promise<RecordResult> {
   const log = options.log ?? ((line: string) => console.log(line));
   const { config, dir: configDir } = loadConfig(options.cwd, options.config);
@@ -89,10 +112,13 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   const site = path.join(out, 'site');
   fs.rmSync(recording, { recursive: true, force: true });
 
-  const command = options.command?.length ? options.command.join(' ') : config.steps?.run;
-  if (!command && !options.drive) {
+  // The commands that run the scenarios, in order: from "--", else steps.run, else the test projects'.
+  const given = options.command?.length ? [options.command.join(' ')] : [config.steps?.run ?? []].flat();
+  const tests = config.dotnet?.tests ?? [];
+  if (!given.length && !tests.length && !options.drive) {
     throw new Error(
-      'Nothing to run. Give the command that runs your scenarios after "--", or set steps.run in veyr.config.json.'
+      'Nothing to run. Give the command that runs your scenarios after "--", set steps.run in veyr.config.json, ' +
+        'or name .NET test projects in dotnet.tests.'
     );
   }
 
@@ -103,8 +129,13 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     else throw new Error(`Unknown observer "${observer.use}". Built in: postgres-rows.`);
   }
 
-  // .NET: checked before anything is started, so a missing build stops the run early.
-  const dotnet = config.dotnet ? findTools(config.dotnet.tools, configDir) : null;
+  // .NET: before anything is started, so a build that fails stops the run early. The recorder's own
+  // tools are built when they are missing or older than their sources; then the test projects.
+  const dotnet = config.dotnet ? findTools(config.dotnet.tools, configDir, log) : null;
+  const prepared = tests.length
+    ? prepareTests(tests, configDir, config.dotnet?.configuration ?? 'Debug', log)
+    : { assemblies: [], commands: [] as Command[] };
+  const steps: (Command | string)[] = given.length ? given : prepared.commands;
 
   const collector = await startCollector({ dir: recording, root, observers });
   // Preloaded with --require, not --import: --import makes Node run even a CommonJS entry point
@@ -137,7 +168,9 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
 
   let exitCode: number;
   try {
-    if (dotnet && config.dotnet) woven = weave(dotnet, config.dotnet.weave, configDir, log);
+    if (dotnet && config.dotnet) {
+      woven = weave(dotnet, config.dotnet.weave ?? [], prepared.assemblies, configDir, log);
+    }
     for (const [name, spec] of Object.entries<ProcessConfig>(config.processes ?? {})) {
       log(`veyr: starting ${name}: ${spec.run}`);
       const child = startTree(spec.run, path.resolve(configDir, spec.cwd ?? '.'), {
@@ -178,17 +211,20 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     if (options.drive) {
       exitCode = await options.drive(env);
     } else {
-      log(`veyr: recording: ${command}`);
-      exitCode = await new Promise<number>((resolve) => {
-        const child = spawn(command as string, {
-          cwd: path.resolve(configDir, config.steps?.cwd ?? '.'),
-          env: { ...env, ...config.steps?.env },
-          shell: true,
-          stdio: 'inherit',
-        });
-        child.on('exit', (code) => resolve(code ?? 1));
-        child.on('error', () => resolve(1));
-      });
+      // Every command runs, even after one fails: each test project is its own part of the page.
+      exitCode = 0;
+      for (const step of steps) {
+        const code = await runStep(
+          step,
+          path.resolve(configDir, config.steps?.cwd ?? '.'),
+          {
+            ...env,
+            ...config.steps?.env,
+          },
+          log
+        );
+        if (exitCode === 0) exitCode = code;
+      }
     }
   } finally {
     const meta = await collector.stop().catch(() => null);
@@ -199,8 +235,8 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     process.off('SIGTERM', interrupted);
     if (meta && !meta.scenarios.length) {
       log(
-        'veyr: no scenario was reported. Is a step source set up? Playwright tests, NUnit tests whose ' +
-          'test assembly is in dotnet.weave, or a script written with @veyr/sdk. See docs/using-veyr.md.'
+        'veyr: no scenario was reported. Is a step source set up? Playwright tests, NUnit test projects in ' +
+          'dotnet.tests (or test assemblies in dotnet.weave), or a script written with @veyr/sdk. See docs/using-veyr.md.'
       );
     }
   }

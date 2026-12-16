@@ -177,13 +177,18 @@ lines ran, then puts the originals back, also when you stop the run with Ctrl-C.
   `dotnet build -c Release recorders/dotnet/src/Veyr.StartupHook` (needs the .NET 10 SDK).
 - Scripts under `wwwroot` are recorded as well, so a click reads straight through: the page's own
   JavaScript, the request, the C# methods, the SQL.
-- **NUnit tests** (3, 4 and 5) can be the steps: put the test assembly in `weave` beside the code it
-  tests, and run the tests (`dotnet test --no-build`, or `nunit3-console`) as `steps`. Each test is a
-  step, each fixture a scenario. This works on .NET Framework 4.8 too, where it records calls and
-  lines (no requests, no SQL). A whole solution works too: one glob over every test project's build
-  folder, and `dotnet test` on the solution, which runs the test projects at once (on `net48` and
-  `net8.0` alike); their fixtures take turns. [docs/using-veyr.md](docs/using-veyr.md), Path D, is
-  the procedure.
+- **NUnit tests** (3, 4 and 5) can be the steps. Name the test projects, with a filter each:
+
+  ```json
+  { "dotnet": { "tests": [{ "project": "../tests/Shop.Tests", "filter": "FullyQualifiedName~Basket" }] } }
+  ```
+
+  `veyr record` builds each one, asks MSBuild which of the solution's projects it references (all the
+  way down), rewrites those assemblies in the test project's output folder, and runs its tests. Each
+  test is a step, each fixture a scenario. This works on .NET Framework 4.8 too, where it records
+  calls and lines (no requests, no SQL). Other runners (`nunit3-console`) and projects `dotnet build`
+  cannot build take a `weave` glob and `steps.run` instead. [docs/using-veyr.md](docs/using-veyr.md),
+  Path D, is the procedure.
 - Not done yet: xUnit, MSTest and Reqnroll as the source of steps, a .NET Framework web application
   (requests and SQL), and anything but small fixtures.
 

@@ -35,8 +35,12 @@ export interface VeyrConfig {
   providers?: Record<string, Omit<ProcessConfig, 'ready'>>;
   /** .NET code to record: the built assemblies are rewritten for the run and put back after. */
   dotnet?: DotnetConfig;
-  /** What runs the scenarios. */
-  steps?: { run: string; cwd?: string; env?: Record<string, string> };
+  /**
+   * What runs the scenarios: a command, or a list of commands run one after
+   * the other (each runs, even after one fails). With dotnet.tests, it
+   * replaces the `dotnet test` commands Veyr would run.
+   */
+  steps?: { run?: string | string[]; cwd?: string; env?: Record<string, string> };
   /** Which files are application code. Globs, relative to the repository root. */
   sources?: Partial<SourceFilter>;
   observers?: ObserverConfig[];
@@ -61,7 +65,8 @@ export function loadConfig(cwd: string, explicit?: string): LoadedConfig {
   }
   let config: VeyrConfig;
   try {
-    config = JSON.parse(fs.readFileSync(file, 'utf8')) as VeyrConfig;
+    // Windows editors and PowerShell 5's `Set-Content -Encoding utf8` start the file with a byte order mark.
+    config = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as VeyrConfig;
   } catch (error) {
     throw new Error(`${file} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, {
       cause: error,
@@ -72,7 +77,9 @@ export function loadConfig(cwd: string, explicit?: string): LoadedConfig {
 
 export function sourceFilter(config: VeyrConfig): SourceFilter {
   return {
-    include: config.sources?.include ?? DEFAULT_SOURCES.include,
+    // A .NET solution's projects sit in folders of any name, not only src/.
+    include:
+      config.sources?.include ?? (config.dotnet?.tests?.length ? ['**/*.cs'] : DEFAULT_SOURCES.include),
     exclude: [...DEFAULT_SOURCES.exclude, ...(config.sources?.exclude ?? [])],
   };
 }

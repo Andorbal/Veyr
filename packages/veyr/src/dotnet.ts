@@ -3,18 +3,26 @@
  * after. The rewriting is done by Veyr.Weaver (recorders/dotnet); this file
  * finds it, runs it, and makes sure the originals come back.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { DotnetTest } from './dotnet-tests.js';
 import { globToRegExp } from './glob.js';
 
 export interface DotnetConfig {
   /**
-   * The assemblies of your own code, as built: globs relative to the config
+   * Test projects to build, record and run: Veyr finds what to weave from
+   * each one's project references, and runs `dotnet test` on each in turn.
+   */
+  tests?: DotnetTest[];
+  /** The build configuration for `tests`. Default: Debug. */
+  configuration?: string;
+  /**
+   * More assemblies of your own code, as built: globs relative to the config
    * file. Each needs its .pdb beside it. Example: "src/Shop.Api/bin/Debug/net8.0/Shop.*.dll"
    */
-  weave: string[];
+  weave?: string[];
   /** Where the .NET recorder was built. Default: recorders/dotnet in the Veyr checkout. */
   tools?: string;
 }
@@ -40,20 +48,76 @@ function built(tools: string, project: string): string | null {
   return null;
 }
 
-export function findTools(configured: string | undefined, configDir: string): DotnetTools {
+/** The newest source file of the .NET tools, in milliseconds; 0 when there are no sources here. */
+function newestSource(tools: string): number {
+  let newest = 0;
+  const walk = (folder: string): void => {
+    for (const entry of safeList(folder)) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'bin' && entry.name !== 'obj') walk(full);
+      } else if (/\.(cs|csproj|props|targets)$/.test(entry.name)) {
+        newest = Math.max(newest, fs.statSync(full).mtimeMs);
+      }
+    }
+  };
+  for (const project of ['Veyr.Recorder', 'Veyr.Weaver', 'Veyr.StartupHook'])
+    walk(path.join(tools, 'src', project));
+  return newest;
+}
+
+/**
+ * The weaver and the startup hook, built in Release. When they are not built,
+ * or a source file is newer than either, they are built here first: a
+ * recording never runs with a recorder older than its code.
+ */
+export function findTools(
+  configured: string | undefined,
+  configDir: string,
+  log?: (line: string) => void
+): DotnetTools {
   const tools = configured
     ? path.resolve(configDir, configured)
     : (process.env.VEYR_DOTNET_TOOLS ?? path.resolve(__dirname, '..', '..', '..', 'recorders', 'dotnet'));
-  const weaver = built(tools, 'Veyr.Weaver');
-  const hook = built(tools, 'Veyr.StartupHook');
-  if (!weaver || !hook) {
-    throw new Error(
-      `The .NET recorder is not built (looked in ${tools}). Build it once with:\n` +
-        `  dotnet build -c Release ${path.join(tools, 'src', 'Veyr.Weaver')}\n` +
-        `  dotnet build -c Release ${path.join(tools, 'src', 'Veyr.StartupHook')}`
-    );
+  const found = (): DotnetTools | null => {
+    const weaver = built(tools, 'Veyr.Weaver');
+    const hook = built(tools, 'Veyr.StartupHook');
+    return weaver && hook ? { weaver, hook } : null;
+  };
+  const current = found();
+  const sources = newestSource(tools);
+  const stale =
+    current !== null &&
+    sources > Math.min(fs.statSync(current.weaver).mtimeMs, fs.statSync(current.hook).mtimeMs);
+  if (current && !stale) return current;
+  if (!sources) {
+    if (current) return current;
+    throw new Error(`The .NET recorder is not built, and its sources are not in ${tools} to build it from.`);
   }
-  return { weaver, hook };
+  (log ?? console.log)(
+    `veyr: ${current ? 'the .NET recorder is older than its sources: building it again' : 'building the .NET recorder, once'} (dotnet build -c Release)`
+  );
+  for (const project of ['Veyr.Weaver', 'Veyr.StartupHook']) {
+    const result = spawnSync(
+      'dotnet',
+      ['build', '-c', 'Release', '-nologo', path.join(tools, 'src', project)],
+      {
+        encoding: 'utf8',
+      }
+    );
+    if (result.error)
+      throw new Error(
+        `Could not run dotnet to build the .NET recorder (${result.error.message}). Install the .NET 10 SDK.`
+      );
+    if (result.status !== 0) {
+      throw new Error(
+        `Building ${project} failed:\n${`${result.stdout}\n${result.stderr}`.trim().split(/\r?\n/).slice(-20).join('\n')}`
+      );
+    }
+  }
+  const now = found();
+  if (!now) throw new Error(`The .NET recorder was built, and still not found in ${tools}.`);
+  return now;
 }
 
 /** The files a glob names. `*`, `?` and `{a,b}` within a segment; `**` for any depth. */
@@ -172,20 +236,26 @@ export function restore(tools: DotnetTools, assemblies: string[]): void {
 export function weave(
   tools: DotnetTools,
   patterns: string[],
+  files: string[],
   configDir: string,
   log: (line: string) => void
 ): string[] {
-  const assemblies = new Set<string>();
+  const assemblies = new Set<string>(files.map((file) => path.resolve(file)));
+  const empty: string[] = [];
   for (const pattern of patterns) {
-    const files = expand(pattern, configDir).filter(
+    const matched = expand(pattern, configDir).filter(
       (file) => file.endsWith('.dll') && path.basename(file) !== 'Veyr.Recorder.dll'
     );
-    if (!files.length) {
-      throw new Error(
-        `dotnet.weave: "${pattern}" names no assembly. Build the project first (dotnet build), and give the path of the built .dll files.`
-      );
-    }
-    for (const file of files) assemblies.add(path.resolve(file));
+    if (!matched.length) empty.push(pattern);
+    for (const file of matched) assemblies.add(path.resolve(file));
+  }
+  // A list of every assembly in a solution names some that a given test project does not have: fine,
+  // as long as something is left to record.
+  for (const pattern of empty) log(`veyr: dotnet.weave: "${pattern}" names no built assembly; skipped`);
+  if (!assemblies.size) {
+    throw new Error(
+      'dotnet: there is no assembly to record. Name test projects in dotnet.tests, or build the project and give the built .dll files in dotnet.weave.'
+    );
   }
   const all = [...assemblies];
   // A recording that was killed leaves woven assemblies behind: start from the originals.

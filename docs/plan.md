@@ -63,7 +63,14 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
    processes send them (the others wait in their `BeforeTest`), each test process is named
    `<test assembly>/<framework>`, and the weaver takes every assembly in one run (`--batch`), copying
    its result to identical copies in other build folders. Checked by `recorders/dotnet/e2e/solution.mjs`
-   (`Shop.Receipts.Tests` on `net8.0` beside `Shop.Basket.Tests`). Not measured: how long weaving and
+   (`Shop.Receipts.Tests` on `net8.0` beside `Shop.Basket.Tests`). `dotnet.tests` takes the
+   configuring away: a list of test projects and filters; `veyr record` builds each (`dotnet build
+   -p:DebugType=portable`), asks MSBuild for its `TargetPath` and its `ReferencePath` items from
+   project references (and reads `ProjectReference` items down the tree for what MSBuild does not
+   pass on), weaves those, and runs `dotnet test --no-build` per project and framework. It also
+   builds its own .NET tools when they are missing or older than their sources. Checked by
+   `recorders/dotnet/e2e/tests.mjs` (`Shop.Money` is reached only through `Shop.Basket`); never run on
+   an old-style (non-SDK) test project. Not measured: how long weaving and
    recording take on a solution of real size; a `veyr report` that lists only the steps that ran
    changed lines would help there.
    Still to do, in the same shape: **xUnit** (a `BeforeAfterTestAttribute`), **MSTest**, and

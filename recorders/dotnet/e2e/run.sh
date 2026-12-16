@@ -123,6 +123,9 @@ node e2e/nunit.mjs
 echo "== a solution's test projects, all at once"
 node e2e/solution.mjs
 
+echo "== dotnet.tests: test projects and filters, and Veyr does the rest"
+node e2e/tests.mjs
+
 for flag in "$@"; do
   case "$flag" in
     --bench)

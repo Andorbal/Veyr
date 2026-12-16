@@ -17,12 +17,7 @@ namespace Shop.Basket
 
         private static string Row(string label, int cents)
         {
-            return label.PadRight(16) + Money(cents).PadLeft(10);
-        }
-
-        private static string Money(int cents)
-        {
-            return (cents < 0 ? "-" : "") + (System.Math.Abs(cents) / 100) + "." + (System.Math.Abs(cents) % 100).ToString("00");
+            return label.PadRight(16) + Shop.Money.Money.Format(cents).PadLeft(10);
         }
     }
 }
