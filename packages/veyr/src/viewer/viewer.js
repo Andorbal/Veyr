@@ -834,7 +834,16 @@
   // what it removed sits in red with a −, where it stood. Whether a line ran is in a column of its own,
   // left of the number: a bar for this step, a faint bar for another step, an orange ! for changed code
   // that no step ran. Code that could have run in this step and did not is faded.
-  function rowHtml(f, n, html, stepLines) {
+  // Removed lines can be hidden (a button in the drawer; the page keeps the choice). Hidden, the line
+  // they followed keeps a thin red mark, so a removal is not lost from sight.
+  const HIDE_REMOVED_KEY = 'veyr.hideRemoved';
+  let hideRemoved = false;
+  try {
+    hideRemoved = window.localStorage.getItem(HIDE_REMOVED_KEY) === '1';
+  } catch {
+    /* storage refused */
+  }
+  function rowHtml(f, n, html, stepLines, cut) {
     const pr = setOf(f.prLines).has(n);
     const neverRan = setOf(f.unreached).has(n);
     const ranNow = stepLines ? stepLines.has(n) : false;
@@ -851,11 +860,13 @@
           : '<i class="run"></i>';
     if (neverRan) cls.push('never');
     else if (ranNow) cls.push('now');
-    return `<div class="${cls.join(' ')}" id="L${n}">${run}<span class="no">${n}</span><span class="sign">${pr ? '+' : ''}</span><span class="src">${html || ' '}</span></div>`;
+    const removedHere = cut ? ` title="${plural(cut, 'removed line')} hidden below this one"` : '';
+    if (cut) cls.push('cut');
+    return `<div class="${cls.join(' ')}" id="L${n}"${removedHere}>${run}<span class="no">${n}</span><span class="sign">${pr ? '+' : ''}</span><span class="src">${html || ' '}</span></div>`;
   }
   const removedAfter = (f) => new Map((f.removed || []).map((r) => [r.after, r.lines]));
   const delRows = (texts) =>
-    (texts || [])
+    (hideRemoved ? [] : texts || [])
       .map(
         (t) =>
           `<div class="row del"><i class="run"></i><span class="no"></span><span class="sign">−</span><span class="src">${esc(t) || ' '}</span></div>`
@@ -899,10 +910,28 @@
         return;
       }
       fold();
-      html += rowHtml(f, n, text, stepLines) + delRows(removed.get(n));
+      const gone = removed.get(n);
+      html += rowHtml(f, n, text, stepLines, hideRemoved && gone ? gone.length : 0) + delRows(gone);
     });
     fold();
     $('d-lines').innerHTML = html;
+    $('d-legend').innerHTML =
+      (f.status !== 'as-is'
+        ? '<span><i class="k-add">+</i>added or changed</span>' +
+          (f.removed && f.removed.length
+            ? hideRemoved
+              ? '<span><i class="k-cut"></i>removed lines hidden here</span>'
+              : '<span><i class="k-del">−</i>removed</span>'
+            : '')
+        : '') +
+      (drawn.stepLines ? '<span><i class="k-now"></i>ran in this step</span>' : '') +
+      '<span><i class="k-ever"></i>ran in another step</span>' +
+      (f.unreached.length ? '<span><i class="k-never">!</i>changed, and no step ran it</span>' : '') +
+      (drawn.stepLines ? '<span class="k-dim">faded: code that did not run in this step</span>' : '');
+    const hasRemoved = Boolean(f.removed && f.removed.length);
+    $('d-removed').hidden = !hasRemoved;
+    $('d-removed').textContent = hideRemoved ? 'Show removed lines' : 'Hide removed lines';
+    $('d-removed').setAttribute('aria-pressed', String(hideRemoved));
     const toggle = $('d-whole');
     toggle.hidden = f.status === 'as-is';
     toggle.textContent = whole ? 'Changes only' : 'Whole file';
@@ -930,15 +959,6 @@
     $('d-badge').style.cssText =
       f.status === 'as-is' ? 'border:1px solid var(--line);color:var(--ink-3)' : '';
     $('d-name').textContent = f.path;
-    $('d-legend').innerHTML =
-      (f.status !== 'as-is'
-        ? '<span><i class="k-add">+</i>added or changed</span>' +
-          (f.removed && f.removed.length ? '<span><i class="k-del">−</i>removed</span>' : '')
-        : '') +
-      (step ? '<span><i class="k-now"></i>ran in this step</span>' : '') +
-      '<span><i class="k-ever"></i>ran in another step</span>' +
-      (f.unreached.length ? '<span><i class="k-never">!</i>changed, and no step ran it</span>' : '') +
-      (step ? '<span class="k-dim">faded: code that did not run in this step</span>' : '');
     const entry = entries.find((r) => String(r.side) === String(side)) || entries[0];
     const jumps = entry ? entry.fns.filter((fn) => !/^(get|set) |_\d+$|^\$/.test(fn.name)) : [];
     $('d-jumps').innerHTML = jumps
@@ -991,8 +1011,10 @@
       blocks.forEach(([from, to], i) => {
         if (i) html += '<div class="gap">⋯</div>';
         const removed = removedAfter(f);
-        for (let n = from; n <= to; n++)
-          html += rowHtml(f, n, lines[n - 1], null) + (n < to ? delRows(removed.get(n)) : '');
+        for (let n = from; n <= to; n++) {
+          const gone = n < to ? removed.get(n) : null;
+          html += rowHtml(f, n, lines[n - 1], null, hideRemoved && gone ? gone.length : 0) + delRows(gone);
+        }
       });
       html += '</div></div></section>';
     }
@@ -1133,7 +1155,18 @@
     } else if (el.dataset.file)
       openFile(Number(el.dataset.file), el.dataset.side, Number(el.dataset.goto) || 0);
     else if (el.dataset.line) showLine(Number(el.dataset.line));
-    else if (el.dataset.whole || el.id === 'd-whole') {
+    else if (el.id === 'd-removed') {
+      hideRemoved = !hideRemoved;
+      try {
+        window.localStorage.setItem(HIDE_REMOVED_KEY, hideRemoved ? '1' : '0');
+      } catch {
+        /* storage refused */
+      }
+      const keep = $('d-code').scrollTop;
+      drawFile();
+      $('d-code').scrollTop = keep;
+      renderNever();
+    } else if (el.dataset.whole || el.id === 'd-whole') {
       const keep = $('d-code').scrollTop;
       drawn.whole = el.id === 'd-whole' ? !drawn.whole : true;
       drawFile();
