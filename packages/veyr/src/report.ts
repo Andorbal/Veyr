@@ -149,7 +149,7 @@ export function summarize(site: string): Report {
       for (const node of step.trace?.n ?? []) {
         const total = totals[node[1]];
         if (!total) continue;
-        if (node[0] === KIND.call && !(node[3] & FLAG.generated)) total.calls++;
+        if (node[0] === KIND.call && !(node[3] & FLAG.generated)) total.calls += node[9] ?? 1;
         else if (node[0] === KIND.in) {
           total.requests++;
           received.push(`${total.name}: ${step.trace?.s[node[6]] ?? ''}`);

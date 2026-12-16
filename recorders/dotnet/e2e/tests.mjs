@@ -37,7 +37,7 @@ const config = {
         ...(windows ? {} : { framework: 'net10.0' }),
       },
       // The folder, and a filter on the test's name.
-      { project: slash(path.relative(out, path.join(fixtures, 'Shop.Receipts.Tests'))), filter: 'Name~discount' },
+      { project: slash(path.relative(out, path.join(fixtures, 'Shop.Receipts.Tests'))), filter: 'Name~discount|Name~long' },
     ],
   },
   out: '.',
@@ -97,13 +97,27 @@ assert.deepEqual(
     ...Array(windows ? 2 : 1).fill(
       'BasketTests: Rejects_a_quantity_of_zero, Subtotal_adds_every_line, Total_takes_off_ten_percent_from_100(2,500), Total_takes_off_ten_percent_from_100(40,9000)'
     ),
-    'ReceiptTests: Prints_the_discount_on_a_large_order',
+    'ReceiptTests: Prints_a_long_receipt, Prints_the_discount_on_a_large_order',
   ],
   'dotnet.tests: each project in turn, each with its filter'
 );
 const receipt = data.filter((record) => record.kind === 'scenario').find((scenario) => scenario.title === 'ReceiptTests');
-const calls = receipt.steps[0].trace.n.filter((node) => node[0] === 0).map((node) => receipt.steps[0].trace.s[node[6]]);
+const calls = receipt.steps[1].trace.n.filter((node) => node[0] === 0).map((node) => receipt.steps[1].trace.s[node[6]]);
 assert.ok(calls.includes('Money.Format'), 'dotnet.tests: a library two references down is recorded');
+
+// 200,000 lines on one receipt, in one step: Basket.Add 200,000 times; Receipt.Row and Money.Format once a
+// line, and for the discount and the total. Recorded as one call each, with its count.
+const long = receipt.steps[0].trace;
+const timesOf = (name) =>
+  long.n.filter((node) => node[0] === 0 && long.s[node[6]] === name).reduce((sum, node) => sum + node[9], 0);
+const nodesOf = (name) => long.n.filter((node) => node[0] === 0 && long.s[node[6]] === name).length;
+for (const [name, times] of [['Basket.Add', 200000], ['Receipt.Row', 200002], ['Money.Format', 200002]]) {
+  assert.equal(timesOf(name), times, `dotnet.tests: ${name} ran ${times} times, and the page says so`);
+  assert.equal(nodesOf(name), 1, `dotnet.tests: ${name} is one folded call`);
+}
+assert.ok(long.n.length < 50, `dotnet.tests: the long receipt's step has ${long.n.length} nodes, not hundreds of thousands`);
+const size = fs.statSync(path.join(out, 'recording', 'recording.jsonl')).size;
+assert.ok(size < 2_000_000, `dotnet.tests: the recording is ${size} bytes`);
 const files = data.filter((record) => record.kind === 'file').map((file) => file.path);
 assert.ok(files.includes('recorders/dotnet/fixtures/Shop.Money/Money.cs'), 'dotnet.tests: its file is on the page, with no sources set');
 console.log(

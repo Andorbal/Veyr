@@ -437,6 +437,9 @@ own. Each different assembly is rewritten once (a library in five build folders 
 and copied); how long that takes on a large solution has not been measured. The tests take longer
 than without Veyr, mostly because they run one at a time.
 
+- A function called many times from the same caller in one step is recorded once, with a count:
+  the page shows `Money.Format ×200002`, and what those calls did beneath it. A step that loops a
+  million times costs one entry, not a million.
 - The tests run **one at a time** while recording: Veyr removes `[Parallelizable]` from the copy it
   records, because steps from two tests at once would mix. The project's files are not touched.
   Test processes that run at once (one per test project) take turns, a fixture each.

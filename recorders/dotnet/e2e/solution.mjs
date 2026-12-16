@@ -137,7 +137,7 @@ assert.deepEqual(
 const expected = {
   BasketTests: ['Rejects_a_quantity_of_zero', 'Subtotal_adds_every_line', 'Total_takes_off_ten_percent_from_100(2,500)', 'Total_takes_off_ten_percent_from_100(40,9000)'],
   StockTests: ['A_kettle_is_in_stock', 'Fails_on_purpose'],
-  ReceiptTests: ['Prints_each_line_and_the_total', 'Prints_the_discount_on_a_large_order'],
+  ReceiptTests: ['Prints_a_long_receipt', 'Prints_each_line_and_the_total', 'Prints_the_discount_on_a_large_order'],
 };
 const perProcess = processes.length - 1; // Shop.Basket.Tests runs on each of its frameworks
 const titles = meta.scenarios.map((scenario) => scenario.title).sort();
@@ -163,7 +163,7 @@ scenarios.forEach((scenario, s) => {
   });
 });
 const receipt = scenarios.find((scenario) => scenario.title === 'ReceiptTests');
-assert.ok(names(receipt.steps[1]).includes('Receipt.Print'), 'solution: the net8.0 tests reach the library');
+assert.ok(names(receipt.steps[2]).includes('Receipt.Print'), 'solution: the net8.0 tests reach the library');
 console.log(
   `PASS  a solution's tests at once (${processes.join(', ')}): ${meta.scenarios.length} scenarios, one at a time, none mixed, build output restored`
 );

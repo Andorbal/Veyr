@@ -90,6 +90,12 @@ export interface Call {
   /** Last line of the function. */
   end?: number;
   name: string;
+  /**
+   * How many calls this one stands for. A recorder may fold the same function
+   * called again from the same parent, within one step, into its first call:
+   * one event, with what every one of those calls did beneath it. Default 1.
+   */
+  count?: number;
   t: number;
 }
 
@@ -274,6 +280,7 @@ const SHAPES: Record<ProviderEvent['type'], Field[]> = {
     req('line', 'number'),
     opt('end', 'number'),
     req('name', 'string'),
+    opt('count', 'number'),
     req('t', 'number'),
   ],
   'request.out': [

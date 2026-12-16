@@ -37,6 +37,9 @@ namespace Veyr.Recorder
 
         internal static readonly Registry Registry = new Registry();
         internal static readonly EventBuffer Buffer = new EventBuffer();
+        internal static readonly CallTable Calls = new CallTable();
+
+        internal static long NextId() => Interlocked.Increment(ref s_nextId);
 
         static Rt()
         {
@@ -106,17 +109,11 @@ namespace Veyr.Recorder
         {
             Frame previous = s_current.Value;
             if (!Registry.IsRecorded(method)) return previous;
-            long id = Interlocked.Increment(ref s_nextId);
+            // The same function called again from the same call in this step is folded into the first one:
+            // one record with a count, and what each of them called beneath it. A loop costs one record,
+            // not one per turn.
+            long id = Calls.Enter(previous == null ? 0 : previous.Id, method, previous == null || previous.IsRequest);
             s_current.Value = new Frame(id, false);
-            Buffer.Add(new Record
-            {
-                Kind = RecordKind.Call,
-                Id = id,
-                Parent = previous == null ? 0 : previous.Id,
-                Indirect = previous == null || previous.IsRequest,
-                Method = method,
-                T = Clock.Now(),
-            });
             return previous;
         }
 
@@ -215,10 +212,95 @@ namespace Veyr.Recorder
         internal int Status;
         internal long Id;
         internal long Parent;
+        /// <summary>For a call: how many calls this record stands for.</summary>
+        internal int Count;
         internal double T;
         internal string Text;
         internal string Text2;
         internal string Text3;
+    }
+
+    /// <summary>
+    /// The calls of the current step, one record per function and caller, each with how many times it ran.
+    /// Sent when the step ends (when the collector asks), since only then is every count known.
+    /// </summary>
+    internal sealed class CallTable
+    {
+        private const int Limit = 2_000_000;
+
+        private readonly struct Key : IEquatable<Key>
+        {
+            private readonly long _parent;
+            private readonly int _method;
+
+            internal Key(long parent, int method)
+            {
+                _parent = parent;
+                _method = method;
+            }
+
+            public bool Equals(Key other) => _parent == other._parent && _method == other._method;
+            public override bool Equals(object obj) => obj is Key other && Equals(other);
+            public override int GetHashCode() => unchecked((int)_parent * 397 ^ (int)(_parent >> 32) ^ _method * 31);
+        }
+
+        private readonly object _gate = new object();
+        private Dictionary<Key, int> _index = new Dictionary<Key, int>();
+        private Record[] _items = new Record[4096];
+        private int _count;
+        private long _dropped;
+
+        /// <summary>The id the call is recorded under: a new one, or the first call's of the same function from the same caller.</summary>
+        internal long Enter(long parent, int method, bool indirect)
+        {
+            var key = new Key(parent, method);
+            lock (_gate)
+            {
+                if (_index.TryGetValue(key, out int at))
+                {
+                    _items[at].Count++;
+                    return _items[at].Id;
+                }
+                long id = Rt.NextId();
+                if (_count == _items.Length)
+                {
+                    if (_count >= Limit)
+                    {
+                        _dropped++;
+                        return id;
+                    }
+                    Array.Resize(ref _items, _count * 2);
+                }
+                _items[_count] = new Record
+                {
+                    Kind = RecordKind.Call,
+                    Id = id,
+                    Parent = parent,
+                    Indirect = indirect,
+                    Method = method,
+                    Count = 1,
+                    T = Clock.Now(),
+                };
+                _index.Add(key, _count++);
+                return id;
+            }
+        }
+
+        /// <summary>Everything recorded since the last call, and a fresh table for the next step.</summary>
+        internal Record[] Take(out int count, out long dropped)
+        {
+            lock (_gate)
+            {
+                Record[] taken = _items;
+                count = _count;
+                dropped = _dropped;
+                _items = new Record[4096];
+                _index = new Dictionary<Key, int>();
+                _count = 0;
+                _dropped = 0;
+                return taken;
+            }
+        }
     }
 
     internal sealed class EventBuffer

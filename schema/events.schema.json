@@ -154,6 +154,9 @@
         "name": {
           "type": "string"
         },
+        "count": {
+          "type": "number"
+        },
         "t": {
           "type": "number"
         }

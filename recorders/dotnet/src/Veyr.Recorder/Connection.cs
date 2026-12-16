@@ -103,13 +103,13 @@ namespace Veyr.Recorder
             // Background threads: the recorder must never keep a finished app alive.
             new Thread(WriteLoop) { IsBackground = true, Name = "veyr-writer" }.Start();
             new Thread(ReadLoop) { IsBackground = true, Name = "veyr-reader" }.Start();
-            AppDomain.CurrentDomain.ProcessExit += (sender, args) => Guarded(Flush);
+            AppDomain.CurrentDomain.ProcessExit += (sender, args) => Guarded(FlushAll);
             // .NET Framework test runners load the tests into an AppDomain of their own and unload it when
             // they are done. Its threads go with it, but not its socket: closed here, so the collector stops
             // asking a provider that can no longer answer.
             AppDomain.CurrentDomain.DomainUnload += (sender, args) =>
             {
-                Guarded(Flush);
+                Guarded(FlushAll);
                 Rt.Deactivate("the AppDomain is unloading");
             };
         }
@@ -164,6 +164,28 @@ namespace Veyr.Recorder
             }
         }
 
+        /// <summary>The process is going: the calls too, with their counts as they stand.</summary>
+        private void FlushAll()
+        {
+            lock (_writeGate)
+            {
+                AppendCalls();
+                AppendBuffered();
+                Send();
+            }
+        }
+
+        private void AppendCalls()
+        {
+            Record[] calls = Rt.Calls.Take(out int count, out long dropped);
+            for (int i = 0; i < count; i++)
+            {
+                Append(ref calls[i]);
+                if (_json.Length >= SendAtChars) Send();
+            }
+            if (dropped > 0) Log.Debug(dropped + " calls were not recorded: the step had too many different ones");
+        }
+
         /// <summary>The step is ending: buffered events, then counters, then `marked`, in one write.</summary>
         private void AnswerMark(int step)
         {
@@ -173,6 +195,7 @@ namespace Veyr.Recorder
                 while (Rt.OpenRequests > 0 && waited.ElapsedMilliseconds < s_settleMs) Thread.Sleep(1);
                 lock (_writeGate)
                 {
+                    AppendCalls();
                     AppendBuffered();
                     AppendCounters();
                     _json.Append("{\"type\":\"marked\",\"step\":").Append(step.ToString(CultureInfo.InvariantCulture)).Append("}\n");
@@ -206,6 +229,7 @@ namespace Veyr.Recorder
                     json.Append("{\"type\":\"call\",\"id\":\"").Append(record.Id).Append('"');
                     if (record.Parent != 0) json.Append(",\"parent\":\"").Append(record.Parent).Append('"');
                     if (record.Indirect) json.Append(",\"indirect\":true");
+                    if (record.Count > 1) json.Append(",\"count\":").Append(record.Count);
                     json.Append(",\"file\":");
                     Json.String(json, method.File.Path);
                     json.Append(",\"line\":").Append(method.Line).Append(",\"end\":").Append(method.End).Append(",\"name\":");

@@ -124,7 +124,14 @@ check('edge: Program.Main is the one root (indirect, no parent); every other cal
 {
   const fan = named('Asyncs.FanOutAsync')[0];
   const branches = kids(fan, 'Asyncs.BranchAsync');
-  check('edge: Task.WhenAll of 4 interleaved branches: each BranchAsync has FanOutAsync as parent and exactly its own 2 Leaf calls', branches.length === 4 && branches.every((branch) => kids(branch, 'Asyncs.Leaf').length === 2 && kids(branch).length === 2));
+  // The four branches are the same function from the same caller, so they are folded into one call with a
+  // count of 4, and their Leaf calls into one with a count of 8: under BranchAsync, never under FanOutAsync.
+  const leaves = kids(branches[0], 'Asyncs.Leaf');
+  check(
+    'edge: Task.WhenAll of 4 interleaved branches: BranchAsync ×4 under FanOutAsync, and all 8 Leaf calls under BranchAsync',
+    branches.length === 1 && branches[0].count === 4 && leaves.length === 1 && leaves[0].count === 8 && kids(branches[0]).length === 1 && kids(fan, 'Asyncs.Leaf').length === 0,
+    JSON.stringify({ branches: branches.map((b) => b.count), leaves: leaves.map((l) => l.count) })
+  );
 }
 {
   const run = named('Asyncs.RunAsync')[0];

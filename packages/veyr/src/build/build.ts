@@ -197,8 +197,8 @@ export function buildSite(options: BuildOptions): BuildSummary {
           else {
             const key = `${e.name}:${e.line}`;
             const fn = entry.fns.get(key);
-            if (fn) fn.count++;
-            else entry.fns.set(key, { name: e.name, line: e.line, count: 1 });
+            if (fn) fn.count += e.count ?? 1;
+            else entry.fns.set(key, { name: e.name, line: e.line, count: e.count ?? 1 });
           }
         } else if (e.type === 'request.in' || e.type === 'request.out' || e.type === 'response')
           traceInput.push({ p, e });

@@ -3,13 +3,14 @@
  * at any level of detail.
  *
  * Nodes are in time order; each is
- *   [kind, process, parent, flags, file, line, text, label, lane]
+ *   [kind, process, parent, flags, file, line, text, label, lane, count]
  * kind    0 call · 1 request sent · 2 request received · 3 response · 4 effect
  * process index into the recording's process list
  * parent  index of the node this one runs beneath, or -1
  * flags   see FLAG
  * file    repository-relative path for a call, else null (replaced by a file id later)
  * text, label, lane  indexes into the string table; lane is the effect's kind
+ * count   how many calls a call node stands for (a recorder folds repeats into one); 1 otherwise
  */
 import type { ProviderEvent } from '@veyr/sdk';
 
@@ -40,6 +41,7 @@ export type TraceNode = [
   text: number,
   label: number,
   lane: number,
+  count: number,
 ];
 
 export interface Trace {
@@ -79,6 +81,7 @@ interface Node {
   error: string;
   changed: boolean;
   index: number;
+  count: number;
 }
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -153,6 +156,7 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
     error: '',
     changed: false,
     index: -1,
+    count: 1,
   };
   inputs.forEach(({ p, e }, order) => {
     const ns = (id: string | undefined): string | null => (id ? `${p}:${id}` : null);
@@ -172,6 +176,7 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
         end: e.end ?? e.line,
         name: e.name,
         changed: context.fnChanged(e.file, e.line, e.end ?? e.line),
+        count: e.count ?? 1,
       };
     } else if (e.type === 'request.out' || e.type === 'request.in') {
       node = {
@@ -333,6 +338,7 @@ export function buildTrace(inputs: TraceInput[], context: TraceContext): Trace |
       intern(text),
       intern(label),
       intern(n.lane),
+      n.count,
     ];
   });
   return { s: strings, n: out };

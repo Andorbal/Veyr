@@ -44,7 +44,7 @@ Fields marked with `?` are optional.
 
 | Event         | Fields                                                              | Notes                                                                        |
 | ------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `call`        | `id`, `parent?`, `indirect?`, `file`, `line`, `end?`, `name`, `t`   | One function call. `line` 0 means compiler-generated. `indirect`: nothing recorded called it directly. |
+| `call`        | `id`, `parent?`, `indirect?`, `file`, `line`, `end?`, `name`, `count?`, `t` | One function call. `line` 0 means compiler-generated. `indirect`: nothing recorded called it directly. `count`: how many calls it stands for (default 1); the .NET recorder folds the same function called again from the same parent within a step into its first call, with what all of them called beneath it. |
 | `request.in`  | `id`, `method`, `url`, `link?`, `t`                                 | This process received a request.                                             |
 | `response`    | `request`, `status`, `t`                                            | This process answered the `request.in` with that `id`.                       |
 | `request.out` | `id`, `parent?`, `method`, `url`, `link?`, `t`                      | This process sent a request. The same `link` on the receiver's `request.in` joins the two. |

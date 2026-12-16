@@ -336,8 +336,12 @@
         last.to === row.to &&
         last.label === row.label &&
         last.file === row.file;
-      if (same && (row.t === 'call' || row.t === 'fx' || row.t === 'self')) last.ids.push(row.ids[0]);
-      else rows.push(row);
+      // A recorder folds a function called again from the same caller into one node, with a count.
+      const times = row.ids.reduce((n, id) => n + (N[id][9] || 1), 0);
+      if (same && (row.t === 'call' || row.t === 'fx' || row.t === 'self')) {
+        last.ids.push(row.ids[0]);
+        last.times += times;
+      } else rows.push({ ...row, times });
     };
     for (let i = 0; i < count; i++) {
       if (!shown[i]) continue;
@@ -511,7 +515,8 @@
                 ? 'sql'
                 : 'fx'
               : r.t;
-      const count = r.ids.length > 1 ? ` <span class="x">×${r.ids.length}</span>` : '';
+      const times = r.times || r.ids.length;
+      const count = times > 1 ? ` <span class="x">×${times}</span>` : '';
       const text = esc(r.label) + count;
       const name =
         r.t === 'call' || r.t === 'self'

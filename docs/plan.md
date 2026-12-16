@@ -70,7 +70,13 @@ Grouped by what each piece needs. Within a group, the order is the order to do t
    pass on), weaves those, and runs `dotnet test --no-build` per project and framework. It also
    builds its own .NET tools when they are missing or older than their sources. Checked by
    `recorders/dotnet/e2e/tests.mjs` (`Shop.Money` is reached only through `Shop.Basket`); never run on
-   an old-style (non-SDK) test project. Not measured: how long weaving and
+   an old-style (non-SDK) test project. The .NET recorder folds the same function called again
+   from the same caller within a step into one `call` with a `count`: the first run on a real
+   application sent one event per call, and the collector ran out of memory. Checked by
+   `tests.mjs` (a step with 600,000 calls records in a few kilobytes). Still to do: the Node
+   recorder does not fold yet; the collector holds a step's events in memory and the builder reads
+   the whole recording, so a step with very many *different* calls, or SQL in a tight loop (effects
+   are not folded), is still bounded only by memory. Not measured: how long weaving and
    recording take on a solution of real size; a `veyr report` that lists only the steps that ran
    changed lines would help there.
    Still to do, in the same shape: **xUnit** (a `BeforeAfterTestAttribute`), **MSTest**, and
