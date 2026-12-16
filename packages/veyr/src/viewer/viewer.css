@@ -201,7 +201,8 @@ p {
 }
 #replay {
   display: grid;
-  grid-template-columns: 310px minmax(0, 1fr) 430px;
+  grid-template-columns: var(--steps-w, 310px) minmax(0, 1fr) 430px;
+  position: relative;
 }
 .col {
   min-height: 0;
@@ -209,7 +210,23 @@ p {
 }
 /* The sequence needs the width: the file list steps aside. */
 #replay.wide {
-  grid-template-columns: 310px minmax(0, 1fr);
+  grid-template-columns: var(--steps-w, 310px) minmax(0, 1fr);
+}
+/* The edge of the list of steps: drag it (or use the arrow keys on it) to change the list's width. */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--steps-w, 310px) - 3px);
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+}
+.resizer:hover,
+.resizer:focus-visible,
+.resizer.dragging {
+  background: var(--accent-soft);
+  outline: none;
 }
 #replay.wide .path {
   display: none;
@@ -221,36 +238,85 @@ p {
   border-right: 1px solid var(--line);
   padding: 14px 10px 24px;
 }
-.scenarios {
-  display: grid;
-  gap: 6px;
-  margin: -14px -10px 6px;
-  padding: 14px 10px 10px;
+/* The tree: a row for each scenario, its steps beneath it when it is open. Nothing in it is sticky, so a
+   long list scrolls with the steps rather than covering them. */
+.find {
   position: sticky;
   top: -14px;
+  margin: -14px -10px 8px;
+  padding: 12px 10px 10px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   z-index: 1;
 }
-.scenario {
-  padding: 8px 10px;
+.find input {
+  width: 100%;
+  padding: 6px 9px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
   font-size: 13px;
+}
+.find input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.nofind {
+  margin: 8px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.scenario {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 4px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 6px 8px 6px 4px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.35;
+  text-align: left;
   color: var(--ink-2);
 }
+.scenario::before {
+  content: '';
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 5px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.1s;
+  justify-self: center;
+}
+.scenario[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+.scenario .title {
+  overflow-wrap: anywhere;
+}
 .scenario small {
-  display: block;
+  grid-column: 2;
   color: var(--ink-3);
   font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 400;
+}
+.scenario:hover {
+  background: var(--surface-2);
 }
 .scenario[aria-pressed='true'] {
-  border-color: var(--ink);
   color: var(--ink);
-  background: var(--surface-2);
+}
+.branch {
+  margin: 0 0 6px 10px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
 }
 .group {
   margin: 12px 8px 4px;
@@ -262,6 +328,7 @@ p {
 .step {
   display: block;
   width: 100%;
+  overflow-wrap: anywhere; /* a test's name has no spaces to break at */
   padding: 7px 8px 7px 10px;
   border-radius: 6px;
   border-left: 3px solid transparent;
@@ -1157,6 +1224,14 @@ dl.fields s {
   }
   .col {
     overflow: visible;
+  }
+  .resizer {
+    display: none;
+  }
+  /* Stacked, the list of steps keeps to part of the screen, so the step itself is in view below it. */
+  #replay .steps {
+    max-height: 45vh;
+    overflow-y: auto;
   }
   .steps,
   .path {

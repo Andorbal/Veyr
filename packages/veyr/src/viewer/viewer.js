@@ -116,6 +116,7 @@
     expanded: new Set(),
     unboxed: new Set(),
     rowCap: 400,
+    open: new Set(), // scenarios whose steps the tree shows
   };
   const resetSequence = () => {
     state.expanded = new Set();
@@ -144,6 +145,7 @@
       state.step = bestStep(scenarios[0]);
     }
     state.frame = 0;
+    state.open.add(state.scenario);
     resetSequence();
   }
   function writeHash() {
@@ -174,37 +176,78 @@
   }
 
   // ---------------------------------------------------------- step list
-  function renderSteps() {
-    const s = scenarios[state.scenario];
-    let html = '<div class="scenarios">';
-    scenarios.forEach((sc, i) => {
+  // The tree on the left: a row for each scenario, and beneath a scenario that is open, its steps. The
+  // scenario being shown opens by itself; any other opens and closes with a click on its row. From
+  // FIND_FROM scenarios on, a box above the tree keeps only the scenarios and steps that match.
+  const FIND_FROM = 8;
+  let query = '';
+  // A test's name is one long word: let it break after _ . ( and , rather than anywhere.
+  const breakable = (text) => esc(text).replace(/([_.(,])/g, '$1<wbr>');
+  function stepButton(si, step, i) {
+    const t = stepTotals(step);
+    const marks =
+      (t.lines ? `<span class="mark code" title="Changed lines that ran">${t.lines} lines</span>` : '') +
+      (t.writes ? `<span class="mark wire" title="Write requests">${plural(t.writes, 'write')}</span>` : '') +
+      (t.rows ? `<span class="mark rows" title="Rows changed">${plural(t.rows, 'row')}</span>` : '') +
+      (t.effects
+        ? `<span class="mark wire" title="Other effects">${plural(t.effects, 'effect')}</span>`
+        : '');
+    const keyword = step.keyword ? `<span class="kw">${esc(step.keyword)}</span> ` : '';
+    const failed = step.failed ? '<span class="mark failed">failed</span>' : '';
+    const current = si === state.scenario && i === state.step;
+    return `<button class="step${step.failed ? ' failed' : ''}" data-in="${si}" data-step="${i}" aria-current="${current}">${keyword}${breakable(step.text)}<span class="marks">${failed}${marks}</span></button>`;
+  }
+  function renderSteps(typing) {
+    const nav = $('steps');
+    if (!$('tree')) {
+      nav.innerHTML =
+        (scenarios.length >= FIND_FROM
+          ? '<div class="find"><input id="find" type="search" autocomplete="off" placeholder="Find a scenario or step" aria-label="Find a scenario or step"></div>'
+          : '') + '<div class="tree" id="tree"></div>';
+    }
+    const q = query.trim().toLowerCase();
+    const has = (text) =>
+      String(text || '')
+        .toLowerCase()
+        .includes(q);
+    let html = '';
+    let shownScenarios = 0;
+    scenarios.forEach((sc, si) => {
+      const titleHit = !q || has(sc.title);
+      const stepHits = q
+        ? sc.steps
+            .map((step, i) => (has(`${step.keyword || ''} ${step.text}`) ? i : -1))
+            .filter((i) => i >= 0)
+        : [];
+      if (!titleHit && !stepHits.length) return;
+      shownScenarios++;
+      // A search that matched steps opens their scenario, and shows those steps only.
+      const only = !titleHit ? new Set(stepHits) : null;
+      const isOpen = only !== null || state.open.has(si);
       const failed =
         sc.status && sc.status !== 'passed' ? ` <span class="fail">${esc(sc.status)}</span>` : '';
-      html += `<button class="scenario" data-scenario="${i}" aria-pressed="${i === state.scenario}"><small>Scenario ${i + 1} of ${scenarios.length}${failed}</small>${esc(sc.title)}</button>`;
+      html +=
+        `<button class="scenario" data-scenario="${si}" aria-expanded="${isOpen}" aria-pressed="${si === state.scenario}">` +
+        `<span class="title">${breakable(sc.title)}</span><small>${plural(sc.steps.length, 'step')}${failed}</small></button>`;
+      if (!isOpen) return;
+      html += '<div class="branch">';
+      let group = null;
+      sc.steps.forEach((step, i) => {
+        if (only && !only.has(i)) return;
+        if (step.group !== group) {
+          group = step.group;
+          if (group) html += `<div class="group">${esc(group)}</div>`;
+        }
+        html += stepButton(si, step, i);
+      });
+      html += '</div>';
     });
-    html += '</div>';
-    let group = null;
-    s.steps.forEach((step, i) => {
-      if (step.group !== group) {
-        group = step.group;
-        if (group) html += `<div class="group">${esc(group)}</div>`;
-      }
-      const t = stepTotals(step);
-      const marks =
-        (t.lines ? `<span class="mark code" title="Changed lines that ran">${t.lines} lines</span>` : '') +
-        (t.writes
-          ? `<span class="mark wire" title="Write requests">${plural(t.writes, 'write')}</span>`
-          : '') +
-        (t.rows ? `<span class="mark rows" title="Rows changed">${plural(t.rows, 'row')}</span>` : '') +
-        (t.effects
-          ? `<span class="mark wire" title="Other effects">${plural(t.effects, 'effect')}</span>`
-          : '');
-      const keyword = step.keyword ? `<span class="kw">${esc(step.keyword)}</span> ` : '';
-      const failed = step.failed ? '<span class="mark failed">failed</span>' : '';
-      html += `<button class="step${step.failed ? ' failed' : ''}" data-step="${i}" aria-current="${i === state.step}">${keyword}${esc(step.text)}<span class="marks">${failed}${marks}</span></button>`;
-    });
-    $('steps').innerHTML = html;
-    const current = $('steps').querySelector('[aria-current="true"]');
+    if (!shownScenarios) html = `<p class="nofind">No scenario or step has “${esc(query.trim())}” in it.</p>`;
+    $('tree').innerHTML = html;
+    if (typing) return;
+    const current =
+      $('tree').querySelector('.step[aria-current="true"]') ||
+      $('tree').querySelector('.scenario[aria-pressed="true"]');
     if (current) current.scrollIntoView({ block: 'nearest' });
   }
 
@@ -954,10 +997,23 @@
       closeFile();
       render();
     } else if (el.dataset.scenario) {
-      state.scenario = Number(el.dataset.scenario);
-      go(bestStep(scenarios[state.scenario]));
-    } else if (el.dataset.step) go(Number(el.dataset.step));
-    else if (el.dataset.frame) {
+      const si = Number(el.dataset.scenario);
+      // The row of the scenario being shown opens and closes it; another scenario's row shows that one.
+      if (si === state.scenario) {
+        if (!state.open.delete(si)) state.open.add(si);
+        renderSteps();
+      } else {
+        state.open.add(si);
+        state.scenario = si;
+        go(bestStep(scenarios[si]));
+      }
+    } else if (el.dataset.step) {
+      if (el.dataset.in !== undefined && Number(el.dataset.in) !== state.scenario) {
+        state.scenario = Number(el.dataset.in);
+        state.open.add(state.scenario);
+      }
+      go(Number(el.dataset.step));
+    } else if (el.dataset.frame) {
       state.frame = Number(el.dataset.frame);
       renderStage();
     } else if (el.id === 'prev') go(state.step - 1);
@@ -999,7 +1055,52 @@
       if (row) $('d-code').scrollTop = Math.max(0, row.offsetTop - 90);
     } else if (el.id === 'd-close' || el.id === 'scrim') closeFile();
   });
+  // The width of the list of steps: dragged on its edge, kept for the next time this page is opened.
+  const WIDTH_KEY = 'veyr.stepsWidth';
+  const setWidth = (px) => {
+    const width = Math.round(Math.max(200, Math.min(px, window.innerWidth * 0.6)));
+    document.documentElement.style.setProperty('--steps-w', `${width}px`);
+    try {
+      window.localStorage.setItem(WIDTH_KEY, String(width));
+    } catch {
+      /* storage refused (a file opened in a private window) */
+    }
+  };
+  try {
+    const kept = Number(window.localStorage.getItem(WIDTH_KEY));
+    if (kept) document.documentElement.style.setProperty('--steps-w', `${kept}px`);
+  } catch {
+    /* storage refused */
+  }
+  const resizer = $('resizer');
+  resizer.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    resizer.setPointerCapture(event.pointerId);
+    resizer.classList.add('dragging');
+    const left = $('replay').getBoundingClientRect().left;
+    const move = (e) => setWidth(e.clientX - left);
+    const up = () => {
+      resizer.classList.remove('dragging');
+      resizer.removeEventListener('pointermove', move);
+      resizer.removeEventListener('pointerup', up);
+    };
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('pointerup', up);
+  });
+  resizer.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    setWidth($('steps').getBoundingClientRect().width + (event.key === 'ArrowRight' ? 24 : -24));
+  });
+
+  document.addEventListener('input', (event) => {
+    if (event.target.id !== 'find') return;
+    query = event.target.value;
+    renderSteps(true);
+  });
   document.addEventListener('keydown', (event) => {
+    if (event.target.id === 'find') return;
     if (event.key === 'Escape') return closeFile();
     if (
       !$('drawer').hidden ||
