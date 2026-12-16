@@ -449,9 +449,17 @@ than without Veyr, mostly because they run one at a time.
 - Strong-named test or application assemblies lose their signature in the recorded copy. .NET
   Framework does not check it for a full-trust test run, and modern .NET never does; never run on a
   real project.
-- On a Windows virtual machine, work in a folder on the virtual machine's own disk (`C:\work\…`),
-  not in a folder shared from the host. .NET Framework treats assemblies on a network share
-  differently; that has not been tried.
+- On a Windows virtual machine, a folder on the virtual machine's own disk (`C:\work\…`) is the
+  way that has been tried. A folder shared from the host (`\\Mac\…` in Parallels) has not been run
+  with Veyr. What is known about it:
+  - A git worktree made on the host has a `.git` file that names a host path (`/Users/…`), which
+    Windows cannot open, so git fails there. `veyr record` says `git cannot read the repository
+    here`; the troubleshooting table has the fix.
+  - Commands in `steps.run` and `processes` run through `cmd.exe`, which cannot start in a
+    `\\Mac\…` folder. `dotnet.tests` does not use `cmd.exe`.
+  - Use one spelling of the folder for everything: build, record and `git` all from `\\Mac\…`, or
+    all from the same drive letter. A `.pdb` written under one spelling does not match a repository
+    root found under the other, and its files are then not counted as the project's.
 
 ## The .NET part (modern .NET)
 
@@ -691,6 +699,7 @@ To see one step in full, with its call tree: `veyr report --step 1.2`. For JSON:
 | `… did not answer at … within 60 seconds` | The application did not start, `ready` is the wrong URL, or the application takes longer than that to start | Run the `run` command by hand from the `cwd` folder and read its error. Check the port. If it starts, but slowly (a large site under IIS Express): add `"readyTimeout": 300` (seconds) beside `ready`, and make `ready` a URL that is cheap to answer |
 | Windows: `Cannot find module '…\@playwright\test\cli.js'` | `npx` cannot start a Playwright that pnpm installed | Use the project's package manager: `pnpm exec playwright test …` in place of `npx playwright test …` |
 | `--base …: git knows no branch, tag or commit by that name here` | The base branch was never fetched into this clone. Veyr already tried `origin/<name>` | `git fetch origin`, then record again, or give the name as `git branch --all` shows it. A recording that already ran needs no new run: `veyr build --base origin/<name>` |
+| `veyr: git cannot read the repository here: …` | Git fails in this folder. With `--base`, `veyr record` stops there. Without it, Veyr records from the folder that holds `.git`, and can show no changed lines. On a Windows virtual machine with a folder shared from the host: a git worktree made on the host (its `.git` file names a `/Users/…` path), or git calls the folder unsafe (`dubious ownership`) | Worktree: tell git where its data is, for this PowerShell window only, changing nothing on disk. The `.git` file's last part is the worktree's name: `$env:GIT_DIR = '\\Mac\…\<main checkout>\.git\worktrees\<name>'` and `$env:GIT_WORK_TREE = '\\Mac\…\<the worktree>'`. `git status` must then work; record again. Do not run `git worktree prune` from there. Unsafe: run the `git config --global --add safe.directory …` command that git prints |
 | `dotnet.weave: "…" names no built assembly; skipped` | The glob matches nothing. Only a problem if that assembly should be there | List the folder. Check `Debug`, the framework folder name, and that you built |
 | `dotnet.tests: … did not build; the errors are above` | `dotnet build` failed on that test project | Read the errors. An old-style project that only Visual Studio's `msbuild` builds: use the other way in Path D |
 | `dotnet.tests: … is not built for net48` | `framework` names a framework the project does not target | Use one the message lists |

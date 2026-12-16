@@ -76,7 +76,8 @@ export function parseDiff(diff: string): Pick<ChangeMap, 'status' | 'lines'> {
 export function resolveBase(root: string, base: string): string {
   if (!attempt(root, 'rev-parse', '--git-dir')) {
     throw new Error(
-      `--base ${base}: ${root} is not in a git repository, so there is nothing to compare with.`
+      `--base ${base}: git cannot read a repository at ${root}, so there is nothing to compare with.` +
+        ' Check that git status works there.'
     );
   }
   const known = (ref: string): boolean =>

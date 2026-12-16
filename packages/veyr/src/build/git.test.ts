@@ -74,7 +74,7 @@ describe('resolveBase', () => {
     );
   });
 
-  it('says so outside a git repository', () => {
-    expect(() => resolveBase(os.tmpdir(), 'main')).toThrow(/not in a git repository/);
+  it('says so where git cannot read a repository', () => {
+    expect(() => resolveBase(os.tmpdir(), 'main')).toThrow(/git cannot read a repository at/);
   });
 });

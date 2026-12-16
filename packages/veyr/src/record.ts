@@ -37,17 +37,34 @@ export interface RecordResult {
 
 const here = __dirname;
 
-export function repoRoot(cwd: string): string {
+/**
+ * The repository's top folder, as git names it. When git cannot read the repository (a worktree
+ * whose `.git` file names a path this machine does not have, a folder git calls unsafe), the
+ * nearest folder above cwd that holds a `.git` entry, with a warning that carries git's own words:
+ * the root decides which recorded files count as the project's, so falling back to cwd in silence
+ * records nothing.
+ */
+export function repoRoot(cwd: string, warn: (line: string) => void = (line) => console.error(line)): string {
   try {
     const top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
       cwd,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
     // Git answers with forward slashes on every system; paths are compared in the system's own form.
     return path.resolve(top);
-  } catch {
-    return cwd;
+  } catch (error) {
+    const said = String((error as { stderr?: unknown }).stderr ?? '').trim() || (error as Error).message;
+    let dir = path.resolve(cwd);
+    while (!fs.existsSync(path.join(dir, '.git')) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+    const found = fs.existsSync(path.join(dir, '.git'));
+    const root = found ? dir : path.resolve(cwd);
+    warn(
+      `veyr: git cannot read the repository here: ${said.split('\n')[0]}\n` +
+        `veyr: using ${root} as the repository root${found ? ' (it holds .git)' : ''}; ` +
+        'without git, changed lines cannot be shown. See "git cannot read the repository" in docs/using-veyr.md.'
+    );
+    return root;
   }
 }
 
@@ -107,7 +124,7 @@ function runStep(
 export async function record(options: RecordOptions): Promise<RecordResult> {
   const log = options.log ?? ((line: string) => console.log(line));
   const { config, dir: configDir } = loadConfig(options.cwd, options.config);
-  const root = repoRoot(options.cwd);
+  const root = repoRoot(options.cwd, log);
   // Before anything runs: a base git cannot find would otherwise fail only after the whole recording.
   const base = options.base ? resolveBase(root, options.base) : null;
   if (base && base !== options.base) log(`veyr: --base ${options.base}: comparing with ${base}`);
